@@ -39,12 +39,14 @@ class MemberProfile {
     required this.name,
     required this.color,
     this.role = 'Üye',
+    this.bio = 'Ev işlerinde düzenli ve sorumluluk sahibiyim.',
     DateTime? joinedAt,
   }) : joinedAt = joinedAt ?? DateTime.now();
 
   String name;
   Color color;
   String role;
+  String bio;
   DateTime joinedAt;
 
   String get avatarText => name.isNotEmpty ? name[0].toUpperCase() : '?';
@@ -83,18 +85,21 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _tab = 0;
+  late String _activeProfileName;
 
   final List<MemberProfile> _members = [
     MemberProfile(
       name: 'Sinan',
       color: const Color(0xFF5146A8),
       role: 'Ev Sahibi',
+      bio: 'Ev düzenine önem veririm. Görevleri zamanında tamamlarım.',
       joinedAt: DateTime.now().subtract(const Duration(days: 30)),
     ),
     MemberProfile(
       name: 'Emre',
       color: const Color(0xFF236B62),
       role: 'Üye',
+      bio: 'Sorumluluklarımı aksatmam, temizliğe özen gösteririm.',
       joinedAt: DateTime.now().subtract(const Duration(days: 15)),
     ),
   ];
@@ -107,14 +112,24 @@ class _HomePageState extends State<HomePage> {
 
   final List<HistoryEntry> _history = [];
 
+  @override
+  void initState() {
+    super.initState();
+    _activeProfileName = _members.first.name;
+  }
+
   List<String> get _memberNames => _members.map((m) => m.name).toList();
 
   int get _totalCompleted => _history.length;
 
+  MemberProfile get _activeProfile => _getMemberProfile(_activeProfileName);
+
   MemberProfile _getMemberProfile(String name) {
     return _members.firstWhere(
       (m) => m.name == name,
-      orElse: () => MemberProfile(name: name, color: const Color(0xFF8B7CFF)),
+      orElse: () => _members.isNotEmpty
+          ? _members.first
+          : MemberProfile(name: name, color: const Color(0xFF8B7CFF)),
     );
   }
 
@@ -188,19 +203,11 @@ class _HomePageState extends State<HomePage> {
         member: member,
         completedCount: _history.where((h) => h.member == member.name).length,
         activeTurnCount: _tasks.where((t) => t.currentMember == member.name).length,
+        totalTeamMembers: _members.length,
         memberHistory: _history.where((h) => h.member == member.name).toList(),
         onEdit: () async {
           Navigator.pop(context);
-          final updated = await showDialog<MemberProfile>(
-            context: context,
-            builder: (context) => _EditProfileDialog(
-              member: member,
-              existingNames: _memberNames.where((n) => n != member.name).toList(),
-            ),
-          );
-          if (updated != null) {
-            _updateMember(member.name, updated);
-          }
+          _editMemberProfile(member);
         },
         onDelete: _members.length > 1
             ? () {
@@ -213,12 +220,29 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _editMemberProfile(MemberProfile member) async {
+    final updated = await showDialog<MemberProfile>(
+      context: context,
+      builder: (context) => _EditProfileDialog(
+        member: member,
+        existingNames: _memberNames.where((n) => n != member.name).toList(),
+      ),
+    );
+    if (updated != null) {
+      _updateMember(member.name, updated);
+    }
+  }
+
   void _updateMember(String oldName, MemberProfile updated) {
     setState(() {
       final index = _members.indexWhere((m) => m.name == oldName);
       if (index != -1) {
         _members[index] = updated;
       }
+      if (_activeProfileName == oldName) {
+        _activeProfileName = updated.name;
+      }
+      // Update member name across all active tasks and history records
       if (oldName != updated.name) {
         for (final task in _tasks) {
           for (int i = 0; i < task.members.length; i++) {
@@ -227,9 +251,9 @@ class _HomePageState extends State<HomePage> {
             }
           }
         }
-        for (final h in _history) {
-          if (h.member == oldName) {
-            _history[_history.indexOf(h)] = HistoryEntry(h.task, updated.name, h.time);
+        for (int i = 0; i < _history.length; i++) {
+          if (_history[i].member == oldName) {
+            _history[i] = HistoryEntry(_history[i].task, updated.name, _history[i].time);
           }
         }
       }
@@ -240,6 +264,9 @@ class _HomePageState extends State<HomePage> {
     if (_members.length <= 1) return;
     setState(() {
       _members.removeWhere((m) => m.name == memberName);
+      if (_activeProfileName == memberName) {
+        _activeProfileName = _members.first.name;
+      }
       for (final task in _tasks) {
         task.members.remove(memberName);
         if (task.members.isNotEmpty) {
@@ -262,6 +289,7 @@ class _HomePageState extends State<HomePage> {
       _buildTasksPage(),
       _buildHistoryPage(),
       _buildTeamPage(),
+      _buildMyProfilePage(),
     ];
 
     return Scaffold(
@@ -290,7 +318,7 @@ class _HomePageState extends State<HomePage> {
             onPressed: () => showAboutDialog(
               context: context,
               applicationName: 'Sıra Kimde?',
-              applicationVersion: 'Demo 2.0',
+              applicationVersion: '2.1',
               children: const [
                 Text('Ortak görevleri adil ve sırayla takip etmenin kolay yolu.'),
               ],
@@ -334,6 +362,10 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(
             icon: Icon(Icons.groups_rounded),
             label: 'Ekip',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_rounded),
+            label: 'Profil',
           ),
         ],
       ),
@@ -582,7 +614,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(width: 11),
           Expanded(
             child: Text(
-              'İpucu: Ekip sekmesinden kişilerin üzerine tıklayarak profillerini inceleyebilir, rol ve renklerini düzenleyebilirsiniz.',
+              'İpucu: Alt menüdeki Profil sekmesinden isminizi, biyografinizi ve istatistiklerinizi görüntüleyebilir, profili düzenleyebilirsiniz.',
               style: TextStyle(
                   height: 1.4,
                   fontSize: 12,
@@ -758,6 +790,245 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _buildMyProfilePage() {
+    final activeProfile = _activeProfile;
+    final myCompletedCount =
+        _history.where((h) => h.member == activeProfile.name).length;
+    final myWaitingCount =
+        _tasks.where((t) => t.currentMember == activeProfile.name).length;
+    final myRecentHistory =
+        _history.where((h) => h.member == activeProfile.name).toList();
+
+    return ListView(
+      key: const ValueKey('profile'),
+      padding: const EdgeInsets.all(20),
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Profilim',
+                style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+            PopupMenuButton<String>(
+              initialValue: activeProfile.name,
+              onSelected: (name) => setState(() => _activeProfileName = name),
+              icon: const Icon(Icons.switch_account_rounded),
+              tooltip: 'Profili Değiştir',
+              itemBuilder: (context) => _members
+                  .map(
+                    (m) => PopupMenuItem(
+                      value: m.name,
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 12,
+                            backgroundColor: m.color,
+                            child: Text(
+                              m.avatarText,
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.white),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(m.name),
+                        ],
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1A1F2C),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white.withValues(alpha: .06)),
+          ),
+          child: Column(
+            children: [
+              CircleAvatar(
+                radius: 42,
+                backgroundColor: activeProfile.color,
+                child: Text(
+                  activeProfile.avatarText,
+                  style: const TextStyle(
+                      fontSize: 36,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                activeProfile.name,
+                style:
+                    const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: activeProfile.color.withValues(alpha: .2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  activeProfile.role,
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.white.withValues(alpha: .9),
+                      fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                activeProfile.bio,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.white.withValues(alpha: .75),
+                    fontStyle: FontStyle.italic),
+              ),
+              const SizedBox(height: 18),
+              OutlinedButton.icon(
+                onPressed: () => _editMemberProfile(activeProfile),
+                icon: const Icon(Icons.edit_note_rounded, size: 20),
+                label: const Text('İsim & Biyografi Düzenle'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: _profileStatTile(
+                '$myCompletedCount',
+                'Tamamlanan Görev',
+                Icons.emoji_events_rounded,
+                const Color(0xFFFFB800),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _profileStatTile(
+                '${_members.length}',
+                'Ekip Üyesi Sayısı',
+                Icons.groups_rounded,
+                const Color(0xFF70D6B0),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _profileStatTile(
+                '$myWaitingCount',
+                'Bekleyen Sıram',
+                Icons.access_time_filled_rounded,
+                const Color(0xFF8B7CFF),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _profileStatTile(
+                '${_tasks.length}',
+                'Toplam Aktif Görev',
+                Icons.task_alt_rounded,
+                const Color(0xFFB7ADFF),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        const Text(
+          'Son Etkinliklerim',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
+        if (myRecentHistory.isEmpty)
+          _emptyState(Icons.history_toggle_off_rounded, 'Henüz aktivite yok',
+              'Tamamladığınız görevler burada listelenecektir.')
+        else
+          ...myRecentHistory.map(
+            (h) => Container(
+              margin: const EdgeInsets.only(bottom: 9),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A1F2C),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.check_circle_rounded,
+                          color: Color(0xFF70D6B0), size: 20),
+                      const SizedBox(width: 10),
+                      Text(h.task,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                  Text(_timeLabel(h.time),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.white.withValues(alpha: .45))),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _profileStatTile(
+      String value, String label, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1F2C),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: .04)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .15),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: color, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(value,
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 10,
+                      color: Colors.white.withValues(alpha: .6)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _emptyState(IconData icon, String title, String subtitle) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 38),
@@ -788,6 +1059,7 @@ class _MemberProfileSheet extends StatelessWidget {
     required this.member,
     required this.completedCount,
     required this.activeTurnCount,
+    required this.totalTeamMembers,
     required this.memberHistory,
     required this.onEdit,
     required this.onDelete,
@@ -797,6 +1069,7 @@ class _MemberProfileSheet extends StatelessWidget {
   final MemberProfile member;
   final int completedCount;
   final int activeTurnCount;
+  final int totalTeamMembers;
   final List<HistoryEntry> memberHistory;
   final VoidCallback onEdit;
   final VoidCallback? onDelete;
@@ -854,6 +1127,15 @@ class _MemberProfileSheet extends StatelessWidget {
                   fontWeight: FontWeight.w600),
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            member.bio,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 13,
+                color: Colors.white.withValues(alpha: .7),
+                fontStyle: FontStyle.italic),
+          ),
           const SizedBox(height: 20),
           Row(
             children: [
@@ -865,7 +1147,16 @@ class _MemberProfileSheet extends StatelessWidget {
                   const Color(0xFFFFB800),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _sheetStatBox(
+                  '$totalTeamMembers',
+                  'Ekip Üyesi',
+                  Icons.groups_rounded,
+                  const Color(0xFF70D6B0),
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: _sheetStatBox(
                   '$activeTurnCount',
@@ -949,26 +1240,23 @@ class _MemberProfileSheet extends StatelessWidget {
   Widget _sheetStatBox(
       String value, String label, IconData icon, Color iconColor) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: const Color(0xFF1E2433),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
+      child: Column(
         children: [
-          Icon(icon, color: iconColor, size: 28),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(value,
-                  style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w800)),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 11, color: Colors.white.withValues(alpha: .6))),
-            ],
-          ),
+          Icon(icon, color: iconColor, size: 24),
+          const SizedBox(height: 6),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 2),
+          Text(label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 10, color: Colors.white.withValues(alpha: .6))),
         ],
       ),
     );
@@ -985,7 +1273,8 @@ class _AddMemberDialog extends StatefulWidget {
 }
 
 class _AddMemberDialogState extends State<_AddMemberDialog> {
-  late final TextEditingController _controller;
+  late final TextEditingController _nameController;
+  late final TextEditingController _bioController;
   Color _selectedColor = profileColors.first;
   String _selectedRole = 'Üye';
 
@@ -994,22 +1283,26 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController();
+    _nameController = TextEditingController();
+    _bioController = TextEditingController();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _nameController.dispose();
+    _bioController.dispose();
     super.dispose();
   }
 
   void _submit() {
-    final name = _controller.text.trim();
+    final name = _nameController.text.trim();
+    final bio = _bioController.text.trim();
     if (name.isNotEmpty && !widget.existingNames.contains(name)) {
       Navigator.pop(
         context,
         MemberProfile(
           name: name,
+          bio: bio.isNotEmpty ? bio : 'Ev işlerinde düzenli ve sorumluluk sahibiyim.',
           color: _selectedColor,
           role: _selectedRole,
         ),
@@ -1027,15 +1320,22 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(
-              controller: _controller,
+              controller: _nameController,
               autofocus: true,
               decoration: const InputDecoration(
                 labelText: 'İsim',
                 hintText: 'Örn. Ahmet',
               ),
-              onSubmitted: (_) => _submit(),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _bioController,
+              decoration: const InputDecoration(
+                labelText: 'Biyografi / Not',
+                hintText: 'Örn. Temizlik ve düzen konusunda titizim.',
+              ),
+            ),
+            const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _selectedRole,
               decoration: const InputDecoration(labelText: 'Rol / Unvan'),
@@ -1098,7 +1398,8 @@ class _EditProfileDialog extends StatefulWidget {
 }
 
 class _EditProfileDialogState extends State<_EditProfileDialog> {
-  late final TextEditingController _controller;
+  late final TextEditingController _nameController;
+  late final TextEditingController _bioController;
   late Color _selectedColor;
   late String _selectedRole;
 
@@ -1107,24 +1408,28 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.member.name);
+    _nameController = TextEditingController(text: widget.member.name);
+    _bioController = TextEditingController(text: widget.member.bio);
     _selectedColor = widget.member.color;
     _selectedRole = widget.member.role;
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _nameController.dispose();
+    _bioController.dispose();
     super.dispose();
   }
 
   void _submit() {
-    final name = _controller.text.trim();
+    final name = _nameController.text.trim();
+    final bio = _bioController.text.trim();
     if (name.isNotEmpty && !widget.existingNames.contains(name)) {
       Navigator.pop(
         context,
         MemberProfile(
           name: name,
+          bio: bio,
           color: _selectedColor,
           role: _selectedRole,
           joinedAt: widget.member.joinedAt,
@@ -1143,11 +1448,16 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(
-              controller: _controller,
+              controller: _nameController,
               decoration: const InputDecoration(labelText: 'İsim'),
-              onSubmitted: (_) => _submit(),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _bioController,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Biyografi'),
+            ),
+            const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _selectedRole,
               decoration: const InputDecoration(labelText: 'Rol / Unvan'),
