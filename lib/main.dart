@@ -24,6 +24,32 @@ class SiraKimdeApp extends StatelessWidget {
   }
 }
 
+const List<Color> profileColors = [
+  Color(0xFF5146A8),
+  Color(0xFF236B62),
+  Color(0xFFB74E4E),
+  Color(0xFFB7814E),
+  Color(0xFF4E8DB7),
+  Color(0xFF8B7CFF),
+  Color(0xFF70D6B0),
+];
+
+class MemberProfile {
+  MemberProfile({
+    required this.name,
+    required this.color,
+    this.role = 'Üye',
+    DateTime? joinedAt,
+  }) : joinedAt = joinedAt ?? DateTime.now();
+
+  String name;
+  Color color;
+  String role;
+  DateTime joinedAt;
+
+  String get avatarText => name.isNotEmpty ? name[0].toUpperCase() : '?';
+}
+
 class Task {
   Task({
     required this.title,
@@ -57,15 +83,40 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _tab = 0;
-  final List<String> _members = ['Sinan', 'Emre'];
-  final List<Task> _tasks = [
-    Task(title: 'Bulaşıkları yıka', members: ['Sinan', 'Emre']),
-    Task(title: 'Çöpleri çıkar', members: ['Emre', 'Sinan'], turn: 1),
-    Task(title: 'Ortak alanı temizle', members: ['Sinan', 'Emre']),
+
+  final List<MemberProfile> _members = [
+    MemberProfile(
+      name: 'Sinan',
+      color: const Color(0xFF5146A8),
+      role: 'Ev Sahibi',
+      joinedAt: DateTime.now().subtract(const Duration(days: 30)),
+    ),
+    MemberProfile(
+      name: 'Emre',
+      color: const Color(0xFF236B62),
+      role: 'Üye',
+      joinedAt: DateTime.now().subtract(const Duration(days: 15)),
+    ),
   ];
+
+  late final List<Task> _tasks = [
+    Task(title: 'Bulaşıkları yıka', members: _memberNames),
+    Task(title: 'Çöpleri çıkar', members: _memberNames.reversed.toList(), turn: 1),
+    Task(title: 'Ortak alanı temizle', members: _memberNames),
+  ];
+
   final List<HistoryEntry> _history = [];
 
+  List<String> get _memberNames => _members.map((m) => m.name).toList();
+
   int get _totalCompleted => _history.length;
+
+  MemberProfile _getMemberProfile(String name) {
+    return _members.firstWhere(
+      (m) => m.name == name,
+      orElse: () => MemberProfile(name: name, color: const Color(0xFF8B7CFF)),
+    );
+  }
 
   void _completeTask(Task task) {
     if (task.members.isEmpty) return;
@@ -98,12 +149,12 @@ class _HomePageState extends State<HomePage> {
 
     final result = await showDialog<Map<String, String>>(
       context: context,
-      builder: (context) => _AddTaskDialog(members: _members),
+      builder: (context) => _AddTaskDialog(members: _memberNames),
     );
 
     if (result != null) {
       setState(() {
-        final order = [..._members];
+        final order = [..._memberNames];
         final first = result['member']!;
         order.remove(first);
         order.insert(0, first);
@@ -113,19 +164,90 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _showAddMemberDialog() async {
-    final name = await showDialog<String>(
+    final newMember = await showDialog<MemberProfile>(
       context: context,
-      builder: (context) => const _AddMemberDialog(),
+      builder: (context) => _AddMemberDialog(existingNames: _memberNames),
     );
 
-    if (name != null && name.isNotEmpty && !_members.contains(name)) {
+    if (newMember != null && !_memberNames.contains(newMember.name)) {
       setState(() {
-        _members.add(name);
+        _members.add(newMember);
         for (final task in _tasks) {
-          task.members.add(name);
+          task.members.add(newMember.name);
         }
       });
     }
+  }
+
+  void _showProfileBottomSheet(MemberProfile member) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _MemberProfileSheet(
+        member: member,
+        completedCount: _history.where((h) => h.member == member.name).length,
+        activeTurnCount: _tasks.where((t) => t.currentMember == member.name).length,
+        memberHistory: _history.where((h) => h.member == member.name).toList(),
+        onEdit: () async {
+          Navigator.pop(context);
+          final updated = await showDialog<MemberProfile>(
+            context: context,
+            builder: (context) => _EditProfileDialog(
+              member: member,
+              existingNames: _memberNames.where((n) => n != member.name).toList(),
+            ),
+          );
+          if (updated != null) {
+            _updateMember(member.name, updated);
+          }
+        },
+        onDelete: _members.length > 1
+            ? () {
+                Navigator.pop(context);
+                _removeMember(member.name);
+              }
+            : null,
+        timeLabel: _timeLabel,
+      ),
+    );
+  }
+
+  void _updateMember(String oldName, MemberProfile updated) {
+    setState(() {
+      final index = _members.indexWhere((m) => m.name == oldName);
+      if (index != -1) {
+        _members[index] = updated;
+      }
+      if (oldName != updated.name) {
+        for (final task in _tasks) {
+          for (int i = 0; i < task.members.length; i++) {
+            if (task.members[i] == oldName) {
+              task.members[i] = updated.name;
+            }
+          }
+        }
+        for (final h in _history) {
+          if (h.member == oldName) {
+            _history[_history.indexOf(h)] = HistoryEntry(h.task, updated.name, h.time);
+          }
+        }
+      }
+    });
+  }
+
+  void _removeMember(String memberName) {
+    if (_members.length <= 1) return;
+    setState(() {
+      _members.removeWhere((m) => m.name == memberName);
+      for (final task in _tasks) {
+        task.members.remove(memberName);
+        if (task.members.isNotEmpty) {
+          task.turn = task.turn % task.members.length;
+        }
+      }
+      _tasks.removeWhere((task) => task.members.isEmpty);
+    });
   }
 
   String _timeLabel(DateTime time) {
@@ -168,7 +290,7 @@ class _HomePageState extends State<HomePage> {
             onPressed: () => showAboutDialog(
               context: context,
               applicationName: 'Sıra Kimde?',
-              applicationVersion: 'Demo 1.0',
+              applicationVersion: 'Demo 2.0',
               children: const [
                 Text('Ortak görevleri adil ve sırayla takip etmenin kolay yolu.'),
               ],
@@ -323,6 +445,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _taskCard(Task task) {
     final current = task.currentMember;
+    final currentProfile = _getMemberProfile(current);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(17),
@@ -367,41 +490,50 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
           const SizedBox(height: 17),
-          Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: const Color(0xFF8B7CFF).withValues(alpha: .10),
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  radius: 17,
-                  backgroundColor: Color(0xFF8B7CFF),
-                  child: Icon(Icons.person, size: 19, color: Colors.white),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('ŞİMDİKİ SIRA',
-                          style: TextStyle(
-                              fontSize: 10,
-                              letterSpacing: 1.1,
-                              color: Colors.white.withValues(alpha: .55),
-                              fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 2),
-                      Text(current,
-                          style: const TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w800)),
-                    ],
+          GestureDetector(
+            onTap: () => _showProfileBottomSheet(currentProfile),
+            child: Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: currentProfile.color.withValues(alpha: .15),
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 19,
+                    backgroundColor: currentProfile.color,
+                    child: Text(
+                      currentProfile.avatarText,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15),
+                    ),
                   ),
-                ),
-                Text('${task.completedCount} kez tamamlandı',
-                    style: TextStyle(
-                        fontSize: 10, color: Colors.white.withValues(alpha: .55))),
-              ],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('ŞİMDİKİ SIRA',
+                            style: TextStyle(
+                                fontSize: 10,
+                                letterSpacing: 1.1,
+                                color: Colors.white.withValues(alpha: .55),
+                                fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        Text(current,
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                  ),
+                  Text('${task.completedCount} kez tamamlandı',
+                      style: TextStyle(
+                          fontSize: 10, color: Colors.white.withValues(alpha: .55))),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 13),
@@ -450,7 +582,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(width: 11),
           Expanded(
             child: Text(
-              'İpucu: Görevi bitiren kişi “Tamamladım” butonuna bastığında sıra otomatik olarak sıradaki kişiye geçer.',
+              'İpucu: Ekip sekmesinden kişilerin üzerine tıklayarak profillerini inceleyebilir, rol ve renklerini düzenleyebilirsiniz.',
               style: TextStyle(
                   height: 1.4,
                   fontSize: 12,
@@ -478,43 +610,50 @@ class _HomePageState extends State<HomePage> {
               'Bir görevi tamamladığında burada görünecek.')
         else
           ..._history.map(
-            (entry) => Container(
-              margin: const EdgeInsets.only(bottom: 11),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1F2C),
-                borderRadius: BorderRadius.circular(17),
-              ),
-              child: Row(
-                children: [
-                  const CircleAvatar(
-                    backgroundColor: Color(0xFF1E5949),
-                    child: Icon(Icons.check, color: Color(0xFF70D6B0)),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(entry.task,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 4),
-                        Text('${entry.member} tamamladı',
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.white.withValues(alpha: .65))),
-                        const SizedBox(height: 3),
-                        Text(_timeLabel(entry.time),
-                            style: TextStyle(
-                                fontSize: 10,
-                                color: Colors.white.withValues(alpha: .42))),
-                      ],
+            (entry) {
+              final profile = _getMemberProfile(entry.member);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 11),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A1F2C),
+                  borderRadius: BorderRadius.circular(17),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: profile.color,
+                      child: Text(
+                        profile.avatarText,
+                        style: const TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.w800),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(entry.task,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 4),
+                          Text('${entry.member} tamamladı',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white.withValues(alpha: .65))),
+                          const SizedBox(height: 3),
+                          Text(_timeLabel(entry.time),
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.white.withValues(alpha: .42))),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
       ],
     );
@@ -525,10 +664,17 @@ class _HomePageState extends State<HomePage> {
       key: const ValueKey('team'),
       padding: const EdgeInsets.all(20),
       children: [
-        const Text('Ekibimiz',
-            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Ekibimiz',
+                style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+            Text('${_members.length} Üye',
+                style: TextStyle(color: Colors.white.withValues(alpha: .58))),
+          ],
+        ),
         const SizedBox(height: 6),
-        Text('Bu gruptaki kişileri buradan yönetebilirsin.',
+        Text('Kişilerin üzerine tıklayarak profillerini görüntüleyebilirsiniz.',
             style: TextStyle(color: Colors.white.withValues(alpha: .58))),
         const SizedBox(height: 20),
         Container(
@@ -540,40 +686,68 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             children: [
               for (int i = 0; i < _members.length; i++) ...[
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 23,
-                      backgroundColor: i % 2 == 0
-                          ? const Color(0xFF5146A8)
-                          : const Color(0xFF236B62),
-                      child: Text(
-                        _members[i].isNotEmpty
-                            ? _members[i][0].toUpperCase()
-                            : '?',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w800, fontSize: 18),
-                      ),
+                InkWell(
+                  onTap: () => _showProfileBottomSheet(_members[i]),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 23,
+                          backgroundColor: _members[i].color,
+                          child: Text(
+                            _members[i].avatarText,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 18,
+                                color: Colors.white),
+                          ),
+                        ),
+                        const SizedBox(width: 13),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_members[i].name,
+                                  style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 2),
+                              Text(_members[i].role,
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.white
+                                          .withValues(alpha: .55))),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF8B7CFF)
+                                .withValues(alpha: .15),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '${_history.where((h) => h.member == _members[i].name).length} Görev',
+                            style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFFB7ADFF),
+                                fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.chevron_right_rounded,
+                            color: Colors.white38),
+                      ],
                     ),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Text(_members[i],
-                          style: const TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w700)),
-                    ),
-                    if (i == 0)
-                      const Icon(Icons.verified_rounded,
-                          color: Color(0xFF8B7CFF), size: 19),
-                    if (_members.length > 1)
-                      IconButton(
-                        tooltip: 'Kişiyi kaldır',
-                        onPressed: () => _removeMember(_members[i]),
-                        icon: const Icon(Icons.close_rounded, size: 19),
-                      ),
-                  ],
+                  ),
                 ),
                 if (i != _members.length - 1)
-                  Divider(height: 22, color: Colors.white.withValues(alpha: .07)),
+                  Divider(
+                      height: 22, color: Colors.white.withValues(alpha: .07)),
               ],
             ],
           ),
@@ -582,20 +756,6 @@ class _HomePageState extends State<HomePage> {
         _tipCard(),
       ],
     );
-  }
-
-  void _removeMember(String member) {
-    if (_members.length <= 1) return;
-    setState(() {
-      _members.remove(member);
-      for (final task in _tasks) {
-        task.members.remove(member);
-        if (task.members.isNotEmpty) {
-          task.turn = task.turn % task.members.length;
-        }
-      }
-      _tasks.removeWhere((task) => task.members.isEmpty);
-    });
   }
 
   Widget _emptyState(IconData icon, String title, String subtitle) {
@@ -623,8 +783,202 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
+class _MemberProfileSheet extends StatelessWidget {
+  const _MemberProfileSheet({
+    required this.member,
+    required this.completedCount,
+    required this.activeTurnCount,
+    required this.memberHistory,
+    required this.onEdit,
+    required this.onDelete,
+    required this.timeLabel,
+  });
+
+  final MemberProfile member;
+  final int completedCount;
+  final int activeTurnCount;
+  final List<HistoryEntry> memberHistory;
+  final VoidCallback onEdit;
+  final VoidCallback? onDelete;
+  final String Function(DateTime) timeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xFF161B26),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+          24, 16, 24, MediaQuery.of(context).padding.bottom + 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: .2),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: 20),
+          CircleAvatar(
+            radius: 40,
+            backgroundColor: member.color,
+            child: Text(
+              member.avatarText,
+              style: const TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            member.name,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: member.color.withValues(alpha: .2),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              member.role,
+              style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.white.withValues(alpha: .9),
+                  fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: _sheetStatBox(
+                  '$completedCount',
+                  'Tamamlanan',
+                  Icons.emoji_events_rounded,
+                  const Color(0xFFFFB800),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _sheetStatBox(
+                  '$activeTurnCount',
+                  'Bekleyen Sıra',
+                  Icons.access_time_filled_rounded,
+                  const Color(0xFF8B7CFF),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_rounded, size: 18),
+                  label: const Text('Profili Düzenle'),
+                ),
+              ),
+              if (onDelete != null) ...[
+                const SizedBox(width: 12),
+                IconButton.filledTonal(
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline_rounded,
+                      color: Colors.redAccent),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.redAccent.withValues(alpha: .12),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (memberHistory.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Son Etkinlikler (${memberHistory.length})',
+                style: const TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 180),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: memberHistory.length,
+                itemBuilder: (context, index) {
+                  final h = memberHistory[index];
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E2433),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(h.task,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(timeLabel(h.time),
+                            style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.white.withValues(alpha: .45))),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sheetStatBox(
+      String value, String label, IconData icon, Color iconColor) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E2433),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: iconColor, size: 28),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(value,
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w800)),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 11, color: Colors.white.withValues(alpha: .6))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AddMemberDialog extends StatefulWidget {
-  const _AddMemberDialog();
+  const _AddMemberDialog({required this.existingNames});
+
+  final List<String> existingNames;
 
   @override
   State<_AddMemberDialog> createState() => _AddMemberDialogState();
@@ -632,6 +986,10 @@ class _AddMemberDialog extends StatefulWidget {
 
 class _AddMemberDialogState extends State<_AddMemberDialog> {
   late final TextEditingController _controller;
+  Color _selectedColor = profileColors.first;
+  String _selectedRole = 'Üye';
+
+  final List<String> _roles = ['Ev Sahibi', 'Üye', 'Misafir'];
 
   @override
   void initState() {
@@ -646,9 +1004,16 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
   }
 
   void _submit() {
-    final text = _controller.text.trim();
-    if (text.isNotEmpty) {
-      Navigator.pop(context, text);
+    final name = _controller.text.trim();
+    if (name.isNotEmpty && !widget.existingNames.contains(name)) {
+      Navigator.pop(
+        context,
+        MemberProfile(
+          name: name,
+          color: _selectedColor,
+          role: _selectedRole,
+        ),
+      );
     }
   }
 
@@ -656,14 +1021,54 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Ekibe kişi ekle'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'İsim',
-          hintText: 'Örn. Ahmet',
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'İsim',
+                hintText: 'Örn. Ahmet',
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedRole,
+              decoration: const InputDecoration(labelText: 'Rol / Unvan'),
+              items: _roles
+                  .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) setState(() => _selectedRole = val);
+              },
+            ),
+            const SizedBox(height: 16),
+            const Text('Profil Rengi',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: profileColors.map((color) {
+                final isSelected = color == _selectedColor;
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedColor = color),
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: color,
+                    child: isSelected
+                        ? const Icon(Icons.check, size: 18, color: Colors.white)
+                        : null,
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
         ),
-        onSubmitted: (_) => _submit(),
       ),
       actions: [
         TextButton(
@@ -673,6 +1078,118 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
         FilledButton(
           onPressed: _submit,
           child: const Text('Ekle'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditProfileDialog extends StatefulWidget {
+  const _EditProfileDialog({
+    required this.member,
+    required this.existingNames,
+  });
+
+  final MemberProfile member;
+  final List<String> existingNames;
+
+  @override
+  State<_EditProfileDialog> createState() => _EditProfileDialogState();
+}
+
+class _EditProfileDialogState extends State<_EditProfileDialog> {
+  late final TextEditingController _controller;
+  late Color _selectedColor;
+  late String _selectedRole;
+
+  final List<String> _roles = ['Ev Sahibi', 'Üye', 'Misafir'];
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.member.name);
+    _selectedColor = widget.member.color;
+    _selectedRole = widget.member.role;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _controller.text.trim();
+    if (name.isNotEmpty && !widget.existingNames.contains(name)) {
+      Navigator.pop(
+        context,
+        MemberProfile(
+          name: name,
+          color: _selectedColor,
+          role: _selectedRole,
+          joinedAt: widget.member.joinedAt,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Profili Düzenle'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _controller,
+              decoration: const InputDecoration(labelText: 'İsim'),
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedRole,
+              decoration: const InputDecoration(labelText: 'Rol / Unvan'),
+              items: _roles
+                  .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) setState(() => _selectedRole = val);
+              },
+            ),
+            const SizedBox(height: 16),
+            const Text('Profil Rengi',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: profileColors.map((color) {
+                final isSelected = color == _selectedColor;
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedColor = color),
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: color,
+                    child: isSelected
+                        ? const Icon(Icons.check, size: 18, color: Colors.white)
+                        : null,
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Vazgeç'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Kaydet'),
         ),
       ],
     );
