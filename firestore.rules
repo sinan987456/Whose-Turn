@@ -1,0 +1,210 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function groupPath(groupId) {
+      return /databases/$(database)/documents/groups/$(groupId);
+    }
+
+    function memberPath(groupId, userId) {
+      return /databases/$(database)/documents/groups/$(groupId)/members/$(userId);
+    }
+
+    function userGroupPath(userId, groupId) {
+      return /databases/$(database)/documents/users/$(userId)/groups/$(groupId);
+    }
+
+    function invitePath(code) {
+      return /databases/$(database)/documents/invites/$(code);
+    }
+
+    function isMember(groupId) {
+      return signedIn() && exists(memberPath(groupId, request.auth.uid));
+    }
+
+    function isMemberAfter(groupId) {
+      return isMember(groupId)
+        || signedIn()
+          && request.auth.uid in getAfter(groupPath(groupId)).data.memberUids
+          && getAfter(memberPath(groupId, request.auth.uid)).data.displayName
+            == request.auth.token.name;
+    }
+
+    function isGroupOwner(groupId) {
+      return signedIn() && get(groupPath(groupId)).data.ownerUid == request.auth.uid;
+    }
+
+    function hasActiveInvite(groupId, code) {
+      return code is string
+        && code.matches('^[A-Za-z0-9_-]{43}$')
+        && exists(invitePath(code))
+        && get(invitePath(code)).data.groupId == groupId
+        && get(invitePath(code)).data.active == true;
+    }
+
+    function isGroupJoin(groupId, memberUid) {
+      let existingGroup = get(groupPath(groupId)).data;
+      let updatedGroup = getAfter(groupPath(groupId)).data;
+      let member = getAfter(memberPath(groupId, memberUid)).data;
+      return signedIn()
+        && memberUid == request.auth.uid
+        && !(memberUid in existingGroup.memberUids)
+        && memberUid in updatedGroup.memberUids
+        && updatedGroup.memberUids.size() == existingGroup.memberUids.size() + 1
+        && updatedGroup.memberUids.hasAll(existingGroup.memberUids)
+        && member.displayName == request.auth.token.name
+        && member.role == 'member'
+        && hasActiveInvite(groupId, member.inviteCode);
+    }
+
+    match /groups/{groupId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'name', 'ownerUid', 'memberUids', 'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberUids is list
+        && request.resource.data.memberUids.size() == 1
+        && request.resource.data.memberUids.hasOnly([request.auth.uid])
+        && request.resource.data.createdAt == request.time
+        && getAfter(memberPath(groupId, request.auth.uid)).data.displayName
+          == request.auth.token.name
+        && getAfter(memberPath(groupId, request.auth.uid)).data.role == 'owner'
+        && getAfter(userGroupPath(request.auth.uid, groupId)).data.groupId == groupId;
+
+      allow get, list: if isMember(groupId);
+      allow update: if isGroupJoin(groupId, request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['memberUids']);
+      allow delete: if false;
+
+      match /members/{memberUid} {
+        allow get, list: if isMember(groupId);
+
+        allow create: if signedIn()
+          && memberUid == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'displayName', 'role', 'joinedAt'
+          ])
+          && request.resource.data.displayName == request.auth.token.name
+          && request.resource.data.joinedAt == request.time
+          && request.resource.data.role == 'owner'
+          && getAfter(groupPath(groupId)).data.ownerUid == memberUid
+          && getAfter(groupPath(groupId)).data.memberUids.hasOnly([memberUid])
+          || isGroupJoin(groupId, memberUid)
+            && request.resource.data.keys().hasOnly([
+              'displayName', 'role', 'joinedAt', 'inviteCode'
+            ])
+            && request.resource.data.joinedAt == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /tasks/{taskId} {
+        allow get, list: if isMember(groupId);
+
+        allow create: if isMemberAfter(groupId)
+          && request.resource.data.keys().hasOnly([
+            'title', 'turn', 'completedCount', 'createdAt'
+          ])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 100
+          && request.resource.data.turn == 0
+          && request.resource.data.completedCount == 0
+          && request.resource.data.createdAt == request.time;
+
+        allow update: if isMember(groupId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['turn', 'completedCount'])
+          && get(groupPath(groupId)).data.memberUids.size() > 0
+          && request.resource.data.turn
+            == (resource.data.turn + 1)
+              % get(groupPath(groupId)).data.memberUids.size()
+          && request.resource.data.completedCount == resource.data.completedCount + 1;
+
+        allow delete: if isMember(groupId);
+      }
+
+      match /history/{entryId} {
+        allow get, list: if isMember(groupId);
+
+        allow create: if isMember(groupId)
+          && request.resource.data.keys().hasOnly([
+            'taskId', 'taskTitle', 'memberUid', 'completedByUid', 'createdAt'
+          ])
+          && request.resource.data.taskId is string
+          && request.resource.data.completedByUid == request.auth.uid
+          && request.resource.data.memberUid
+            == get(groupPath(groupId)).data.memberUids[
+              get(/databases/$(database)/documents/groups/$(groupId)/tasks/$(request.resource.data.taskId)).data.turn
+                % get(groupPath(groupId)).data.memberUids.size()
+            ]
+          && getAfter(/databases/$(database)/documents/groups/$(groupId)/tasks/$(request.resource.data.taskId)).data.completedCount
+            == get(/databases/$(database)/documents/groups/$(groupId)/tasks/$(request.resource.data.taskId)).data.completedCount + 1
+          && request.resource.data.taskTitle
+            == getAfter(/databases/$(database)/documents/groups/$(groupId)/tasks/$(request.resource.data.taskId)).data.title
+          && request.resource.data.createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /users/{userId}/groups/{groupId} {
+      allow get, list: if signedIn() && request.auth.uid == userId;
+
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'groupId', 'name', 'role', 'joinedAt'
+        ])
+        && request.resource.data.groupId == groupId
+        && request.resource.data.name
+          == getAfter(groupPath(groupId)).data.name
+        && request.resource.data.role
+          == getAfter(memberPath(groupId, userId)).data.role
+        && getAfter(groupPath(groupId)).data.memberUids.hasAll([userId])
+        && getAfter(memberPath(groupId, userId)).data.displayName
+          == request.auth.token.name
+        && request.resource.data.joinedAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /invites/{code} {
+      allow get: if signedIn();
+
+      allow list: if signedIn()
+        && request.auth.uid == resource.data.createdBy
+        && isGroupOwner(resource.data.groupId);
+
+      allow create: if signedIn()
+        && code.matches('^[A-Za-z0-9_-]{43}$')
+        && request.resource.data.keys().hasOnly([
+          'groupId', 'groupName', 'createdBy', 'active', 'createdAt'
+        ])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.active == true
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.groupName
+          == get(groupPath(request.resource.data.groupId)).data.name
+        && isGroupOwner(request.resource.data.groupId);
+
+      allow update: if signedIn()
+        && isGroupOwner(resource.data.groupId)
+        && resource.data.active == true
+        && request.resource.data.active == false
+        && request.resource.data.revokedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['active', 'revokedAt']);
+
+      allow delete: if false;
+    }
+  }
+}
