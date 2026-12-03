@@ -1,15 +1,6 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
-import 'authentication.dart';
-import 'firebase_options.dart';
-
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(const SiraKimdeApp());
-}
+void main() => runApp(const SiraKimdeApp());
 
 class SiraKimdeApp extends StatelessWidget {
   const SiraKimdeApp({super.key});
@@ -28,60 +19,7 @@ class SiraKimdeApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
       ),
-      home: const AuthGate(),
-    );
-  }
-}
-
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Oturum durumu alınamadı: ${snapshot.error}',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          );
-        }
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        final isAuthenticated = snapshot.data != null;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            Offstage(offstage: !isAuthenticated, child: const HomePage()),
-            if (!isAuthenticated)
-              AuthPage(
-                onSignIn: (email, password) async {
-                  await FirebaseAuth.instance.signInWithEmailAndPassword(
-                    email: email,
-                    password: password,
-                  );
-                },
-                onRegister: (email, password) async {
-                  await FirebaseAuth.instance.createUserWithEmailAndPassword(
-                    email: email,
-                    password: password,
-                  );
-                },
-              ),
-          ],
-        );
-      },
+      home: const HomePage(),
     );
   }
 }
@@ -168,11 +106,7 @@ class _HomePageState extends State<HomePage> {
 
   late final List<Task> _tasks = [
     Task(title: 'Bulaşıkları yıka', members: _memberNames),
-    Task(
-      title: 'Çöpleri çıkar',
-      members: _memberNames.reversed.toList(),
-      turn: 1,
-    ),
+    Task(title: 'Çöpleri çıkar', members: _memberNames.reversed.toList(), turn: 1),
     Task(title: 'Ortak alanı temizle', members: _memberNames),
   ];
 
@@ -211,9 +145,7 @@ class _HomePageState extends State<HomePage> {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          '$person görevi tamamladı. Sıra ${task.currentMember} kişisinde!',
-        ),
+        content: Text('$person görevi tamamladı. Sıra ${task.currentMember} kişisinde!'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -270,9 +202,7 @@ class _HomePageState extends State<HomePage> {
       builder: (context) => _MemberProfileSheet(
         member: member,
         completedCount: _history.where((h) => h.member == member.name).length,
-        activeTurnCount: _tasks
-            .where((t) => t.currentMember == member.name)
-            .length,
+        activeTurnCount: _tasks.where((t) => t.currentMember == member.name).length,
         totalTeamMembers: _members.length,
         memberHistory: _history.where((h) => h.member == member.name).toList(),
         onEdit: () async {
@@ -323,11 +253,7 @@ class _HomePageState extends State<HomePage> {
         }
         for (int i = 0; i < _history.length; i++) {
           if (_history[i].member == oldName) {
-            _history[i] = HistoryEntry(
-              _history[i].task,
-              updated.name,
-              _history[i].time,
-            );
+            _history[i] = HistoryEntry(_history[i].task, updated.name, _history[i].time);
           }
         }
       }
@@ -378,24 +304,15 @@ class _HomePageState extends State<HomePage> {
                 color: const Color(0xFF8B7CFF).withValues(alpha: .18),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
-                Icons.swap_horiz_rounded,
-                color: Color(0xFFB7ADFF),
-              ),
+              child: const Icon(Icons.swap_horiz_rounded,
+                  color: Color(0xFFB7ADFF)),
             ),
             const SizedBox(width: 11),
-            const Text(
-              'Sıra Kimde?',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
+            const Text('Sıra Kimde?',
+                style: TextStyle(fontWeight: FontWeight.w800)),
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Çıkış yap',
-            onPressed: _signOut,
-            icon: const Icon(Icons.logout_rounded),
-          ),
           IconButton(
             tooltip: 'Bilgi',
             onPressed: () => showAboutDialog(
@@ -403,9 +320,7 @@ class _HomePageState extends State<HomePage> {
               applicationName: 'Sıra Kimde?',
               applicationVersion: '2.1',
               children: const [
-                Text(
-                  'Ortak görevleri adil ve sırayla takip etmenin kolay yolu.',
-                ),
+                Text('Ortak görevleri adil ve sırayla takip etmenin kolay yolu.'),
               ],
             ),
             icon: const Icon(Icons.info_outline_rounded),
@@ -426,12 +341,12 @@ class _HomePageState extends State<HomePage> {
               label: const Text('Görev ekle'),
             )
           : _tab == 2
-          ? FloatingActionButton.extended(
-              onPressed: _showAddMemberDialog,
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Kişi ekle'),
-            )
-          : null,
+              ? FloatingActionButton.extended(
+                  onPressed: _showAddMemberDialog,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: const Text('Kişi ekle'),
+                )
+              : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (index) => setState(() => _tab = index),
@@ -457,17 +372,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _signOut() async {
-    try {
-      await FirebaseAuth.instance.signOut();
-    } on FirebaseAuthException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(firebaseAuthErrorMessage(error))));
-    }
-  }
-
   Widget _buildTasksPage() {
     return ListView(
       key: const ValueKey('tasks'),
@@ -478,23 +382,16 @@ class _HomePageState extends State<HomePage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Aktif görevler',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-            Text(
-              '${_tasks.length} görev',
-              style: TextStyle(color: Colors.white.withValues(alpha: .55)),
-            ),
+            const Text('Aktif görevler',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            Text('${_tasks.length} görev',
+                style: TextStyle(color: Colors.white.withValues(alpha: .55))),
           ],
         ),
         const SizedBox(height: 12),
         if (_tasks.isEmpty)
-          _emptyState(
-            Icons.task_alt_rounded,
-            'Henüz görev yok',
-            'Sağ alttaki butondan ilk görevini oluştur.',
-          )
+          _emptyState(Icons.task_alt_rounded, 'Henüz görev yok',
+              'Sağ alttaki butondan ilk görevini oluştur.')
         else
           ..._tasks.map(_taskCard),
         const SizedBox(height: 12),
@@ -520,32 +417,25 @@ class _HomePageState extends State<HomePage> {
           Row(
             children: [
               const Expanded(
-                child: Text(
-                  'Ev İşleri',
-                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
-                ),
+                child: Text('Ev İşleri',
+                    style:
+                        TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: .13),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text(
-                  '●  Aktif',
-                  style: TextStyle(fontSize: 12, color: Colors.white),
-                ),
+                child: const Text('●  Aktif',
+                    style: TextStyle(fontSize: 12, color: Colors.white)),
               ),
             ],
           ),
           const SizedBox(height: 5),
-          Text(
-            '${_members.length} kişi birlikte görevleri takip ediyor',
-            style: TextStyle(color: Colors.white.withValues(alpha: .75)),
-          ),
+          Text('${_members.length} kişi birlikte görevleri takip ediyor',
+              style: TextStyle(color: Colors.white.withValues(alpha: .75))),
           const SizedBox(height: 20),
           Row(
             children: [
@@ -571,19 +461,14 @@ class _HomePageState extends State<HomePage> {
         ),
         child: Column(
           children: [
-            Text(
-              value,
-              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-            ),
+            Text(value,
+                style:
+                    const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
             const SizedBox(height: 3),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.white.withValues(alpha: .72),
-              ),
-            ),
+            Text(label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 11, color: Colors.white.withValues(alpha: .72))),
           ],
         ),
       ),
@@ -613,20 +498,14 @@ class _HomePageState extends State<HomePage> {
                   color: const Color(0xFF8B7CFF).withValues(alpha: .15),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(
-                  Icons.task_alt_rounded,
-                  color: Color(0xFFB7ADFF),
-                ),
+                child: const Icon(Icons.task_alt_rounded,
+                    color: Color(0xFFB7ADFF)),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  task.title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                child: Text(task.title,
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w700)),
               ),
               PopupMenuButton<String>(
                 onSelected: (value) {
@@ -635,7 +514,9 @@ class _HomePageState extends State<HomePage> {
                   }
                 },
                 itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'delete', child: Text('Görevi sil')),
+                  PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Görevi sil')),
                 ],
               ),
             ],
@@ -657,10 +538,9 @@ class _HomePageState extends State<HomePage> {
                     child: Text(
                       currentProfile.avatarText,
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -668,33 +548,22 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'ŞİMDİKİ SIRA',
-                          style: TextStyle(
-                            fontSize: 10,
-                            letterSpacing: 1.1,
-                            color: Colors.white.withValues(alpha: .55),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        Text('ŞİMDİKİ SIRA',
+                            style: TextStyle(
+                                fontSize: 10,
+                                letterSpacing: 1.1,
+                                color: Colors.white.withValues(alpha: .55),
+                                fontWeight: FontWeight.w700)),
                         const SizedBox(height: 2),
-                        Text(
-                          current,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+                        Text(current,
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w800)),
                       ],
                     ),
                   ),
-                  Text(
-                    '${task.completedCount} kez tamamlandı',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.white.withValues(alpha: .55),
-                    ),
-                  ),
+                  Text('${task.completedCount} kez tamamlandı',
+                      style: TextStyle(
+                          fontSize: 10, color: Colors.white.withValues(alpha: .55))),
                 ],
               ),
             ),
@@ -708,9 +577,7 @@ class _HomePageState extends State<HomePage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.white.withValues(alpha: .55),
-                  ),
+                      fontSize: 11, color: Colors.white.withValues(alpha: .55)),
                 ),
               ),
               const SizedBox(width: 8),
@@ -721,10 +588,8 @@ class _HomePageState extends State<HomePage> {
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF7567E8),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 13,
-                    vertical: 11,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
                 ),
               ),
             ],
@@ -744,16 +609,16 @@ class _HomePageState extends State<HomePage> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.lightbulb_outline_rounded, color: Color(0xFF70D6B0)),
+          const Icon(Icons.lightbulb_outline_rounded,
+              color: Color(0xFF70D6B0)),
           const SizedBox(width: 11),
           Expanded(
             child: Text(
               'İpucu: Alt menüdeki Profil sekmesinden isminizi, biyografinizi ve istatistiklerinizi görüntüleyebilir, profili düzenleyebilirsiniz.',
               style: TextStyle(
-                height: 1.4,
-                fontSize: 12,
-                color: Colors.white.withValues(alpha: .78),
-              ),
+                  height: 1.4,
+                  fontSize: 12,
+                  color: Colors.white.withValues(alpha: .78)),
             ),
           ),
         ],
@@ -766,76 +631,62 @@ class _HomePageState extends State<HomePage> {
       key: const ValueKey('history'),
       padding: const EdgeInsets.all(20),
       children: [
-        const Text(
-          'Görev geçmişi',
-          style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
-        ),
+        const Text('Görev geçmişi',
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        Text(
-          'Tamamlanan görevleri ve kimin yaptığını burada görebilirsin.',
-          style: TextStyle(color: Colors.white.withValues(alpha: .58)),
-        ),
+        Text('Tamamlanan görevleri ve kimin yaptığını burada görebilirsin.',
+            style: TextStyle(color: Colors.white.withValues(alpha: .58))),
         const SizedBox(height: 20),
         if (_history.isEmpty)
-          _emptyState(
-            Icons.history_rounded,
-            'Henüz geçmiş yok',
-            'Bir görevi tamamladığında burada görünecek.',
-          )
+          _emptyState(Icons.history_rounded, 'Henüz geçmiş yok',
+              'Bir görevi tamamladığında burada görünecek.')
         else
-          ..._history.map((entry) {
-            final profile = _getMemberProfile(entry.member);
-            return Container(
-              margin: const EdgeInsets.only(bottom: 11),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1F2C),
-                borderRadius: BorderRadius.circular(17),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: profile.color,
-                    child: Text(
-                      profile.avatarText,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
+          ..._history.map(
+            (entry) {
+              final profile = _getMemberProfile(entry.member);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 11),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A1F2C),
+                  borderRadius: BorderRadius.circular(17),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: profile.color,
+                      child: Text(
+                        profile.avatarText,
+                        style: const TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.w800),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          entry.task,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${entry.member} tamamladı',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white.withValues(alpha: .65),
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          _timeLabel(entry.time),
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: Colors.white.withValues(alpha: .42),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(entry.task,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 4),
+                          Text('${entry.member} tamamladı',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white.withValues(alpha: .65))),
+                          const SizedBox(height: 3),
+                          Text(_timeLabel(entry.time),
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.white.withValues(alpha: .42))),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            );
-          }),
+                  ],
+                ),
+              );
+            },
+          ),
       ],
     );
   }
@@ -848,21 +699,15 @@ class _HomePageState extends State<HomePage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Ekibimiz',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
-            ),
-            Text(
-              '${_members.length} Üye',
-              style: TextStyle(color: Colors.white.withValues(alpha: .58)),
-            ),
+            const Text('Ekibimiz',
+                style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
+            Text('${_members.length} Üye',
+                style: TextStyle(color: Colors.white.withValues(alpha: .58))),
           ],
         ),
         const SizedBox(height: 6),
-        Text(
-          'Kişilerin üzerine tıklayarak profillerini görüntüleyebilirsiniz.',
-          style: TextStyle(color: Colors.white.withValues(alpha: .58)),
-        ),
+        Text('Kişilerin üzerine tıklayarak profillerini görüntüleyebilirsiniz.',
+            style: TextStyle(color: Colors.white.withValues(alpha: .58))),
         const SizedBox(height: 20),
         Container(
           padding: const EdgeInsets.all(18),
@@ -886,10 +731,9 @@ class _HomePageState extends State<HomePage> {
                           child: Text(
                             _members[i].avatarText,
                             style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 18,
-                              color: Colors.white,
-                            ),
+                                fontWeight: FontWeight.w800,
+                                fontSize: 18,
+                                color: Colors.white),
                           ),
                         ),
                         const SizedBox(width: 13),
@@ -897,29 +741,22 @@ class _HomePageState extends State<HomePage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                _members[i].name,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
+                              Text(_members[i].name,
+                                  style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700)),
                               const SizedBox(height: 2),
-                              Text(
-                                _members[i].role,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.white.withValues(alpha: .55),
-                                ),
-                              ),
+                              Text(_members[i].role,
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.white
+                                          .withValues(alpha: .55))),
                             ],
                           ),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
+                              horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: const Color(0xFF8B7CFF)
                                 .withValues(alpha: .15),
@@ -928,26 +765,21 @@ class _HomePageState extends State<HomePage> {
                           child: Text(
                             '${_history.where((h) => h.member == _members[i].name).length} Görev',
                             style: const TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFFB7ADFF),
-                              fontWeight: FontWeight.w600,
-                            ),
+                                fontSize: 11,
+                                color: Color(0xFFB7ADFF),
+                                fontWeight: FontWeight.w600),
                           ),
                         ),
                         const SizedBox(width: 8),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Colors.white38,
-                        ),
+                        const Icon(Icons.chevron_right_rounded,
+                            color: Colors.white38),
                       ],
                     ),
                   ),
                 ),
                 if (i != _members.length - 1)
                   Divider(
-                    height: 22,
-                    color: Colors.white.withValues(alpha: .07),
-                  ),
+                      height: 22, color: Colors.white.withValues(alpha: .07)),
               ],
             ],
           ),
@@ -960,15 +792,12 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildMyProfilePage() {
     final activeProfile = _activeProfile;
-    final myCompletedCount = _history
-        .where((h) => h.member == activeProfile.name)
-        .length;
-    final myWaitingCount = _tasks
-        .where((t) => t.currentMember == activeProfile.name)
-        .length;
-    final myRecentHistory = _history
-        .where((h) => h.member == activeProfile.name)
-        .toList();
+    final myCompletedCount =
+        _history.where((h) => h.member == activeProfile.name).length;
+    final myWaitingCount =
+        _tasks.where((t) => t.currentMember == activeProfile.name).length;
+    final myRecentHistory =
+        _history.where((h) => h.member == activeProfile.name).toList();
 
     return ListView(
       key: const ValueKey('profile'),
@@ -977,10 +806,8 @@ class _HomePageState extends State<HomePage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Profilim',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
-            ),
+            const Text('Profilim',
+                style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
             PopupMenuButton<String>(
               initialValue: activeProfile.name,
               onSelected: (name) => setState(() => _activeProfileName = name),
@@ -998,9 +825,7 @@ class _HomePageState extends State<HomePage> {
                             child: Text(
                               m.avatarText,
                               style: const TextStyle(
-                                fontSize: 11,
-                                color: Colors.white,
-                              ),
+                                  fontSize: 11, color: Colors.white),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1029,26 +854,21 @@ class _HomePageState extends State<HomePage> {
                 child: Text(
                   activeProfile.avatarText,
                   style: const TextStyle(
-                    fontSize: 36,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
+                      fontSize: 36,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white),
                 ),
               ),
               const SizedBox(height: 14),
               Text(
                 activeProfile.name,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                ),
+                style:
+                    const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
                   color: activeProfile.color.withValues(alpha: .2),
                   borderRadius: BorderRadius.circular(20),
@@ -1056,10 +876,9 @@ class _HomePageState extends State<HomePage> {
                 child: Text(
                   activeProfile.role,
                   style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.white.withValues(alpha: .9),
-                    fontWeight: FontWeight.w600,
-                  ),
+                      fontSize: 12,
+                      color: Colors.white.withValues(alpha: .9),
+                      fontWeight: FontWeight.w600),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1067,10 +886,9 @@ class _HomePageState extends State<HomePage> {
                 activeProfile.bio,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.white.withValues(alpha: .75),
-                  fontStyle: FontStyle.italic,
-                ),
+                    fontSize: 13,
+                    color: Colors.white.withValues(alpha: .75),
+                    fontStyle: FontStyle.italic),
               ),
               const SizedBox(height: 18),
               OutlinedButton.icon(
@@ -1132,11 +950,8 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(height: 10),
         if (myRecentHistory.isEmpty)
-          _emptyState(
-            Icons.history_toggle_off_rounded,
-            'Henüz aktivite yok',
-            'Tamamladığınız görevler burada listelenecektir.',
-          )
+          _emptyState(Icons.history_toggle_off_rounded, 'Henüz aktivite yok',
+              'Tamamladığınız görevler burada listelenecektir.')
         else
           ...myRecentHistory.map(
             (h) => Container(
@@ -1151,25 +966,17 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Row(
                     children: [
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        color: Color(0xFF70D6B0),
-                        size: 20,
-                      ),
+                      const Icon(Icons.check_circle_rounded,
+                          color: Color(0xFF70D6B0), size: 20),
                       const SizedBox(width: 10),
-                      Text(
-                        h.task,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                      Text(h.task,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
                     ],
                   ),
-                  Text(
-                    _timeLabel(h.time),
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.white.withValues(alpha: .45),
-                    ),
-                  ),
+                  Text(_timeLabel(h.time),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.white.withValues(alpha: .45))),
                 ],
               ),
             ),
@@ -1179,11 +986,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _profileStatTile(
-    String value,
-    String label,
-    IconData icon,
-    Color color,
-  ) {
+      String value, String label, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
@@ -1206,22 +1009,17 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                Text(value,
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 2),
                 Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 10,
-                    color: Colors.white.withValues(alpha: .6),
-                  ),
+                      fontSize: 10,
+                      color: Colors.white.withValues(alpha: .6)),
                 ),
               ],
             ),
@@ -1242,19 +1040,14 @@ class _HomePageState extends State<HomePage> {
         children: [
           Icon(icon, size: 42, color: const Color(0xFF8B7CFF)),
           const SizedBox(height: 13),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
+          Text(title,
+              style:
+                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: .55),
-              fontSize: 12,
-            ),
-          ),
+          Text(subtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: Colors.white.withValues(alpha: .55), fontSize: 12)),
         ],
       ),
     );
@@ -1290,11 +1083,7 @@ class _MemberProfileSheet extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: EdgeInsets.fromLTRB(
-        24,
-        16,
-        24,
-        MediaQuery.of(context).padding.bottom + 24,
-      ),
+          24, 16, 24, MediaQuery.of(context).padding.bottom + 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1313,10 +1102,9 @@ class _MemberProfileSheet extends StatelessWidget {
             child: Text(
               member.avatarText,
               style: const TextStyle(
-                fontSize: 34,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white),
             ),
           ),
           const SizedBox(height: 12),
@@ -1334,10 +1122,9 @@ class _MemberProfileSheet extends StatelessWidget {
             child: Text(
               member.role,
               style: TextStyle(
-                fontSize: 12,
-                color: Colors.white.withValues(alpha: .9),
-                fontWeight: FontWeight.w600,
-              ),
+                  fontSize: 12,
+                  color: Colors.white.withValues(alpha: .9),
+                  fontWeight: FontWeight.w600),
             ),
           ),
           const SizedBox(height: 8),
@@ -1345,10 +1132,9 @@ class _MemberProfileSheet extends StatelessWidget {
             member.bio,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 13,
-              color: Colors.white.withValues(alpha: .7),
-              fontStyle: FontStyle.italic,
-            ),
+                fontSize: 13,
+                color: Colors.white.withValues(alpha: .7),
+                fontStyle: FontStyle.italic),
           ),
           const SizedBox(height: 20),
           Row(
@@ -1395,10 +1181,8 @@ class _MemberProfileSheet extends StatelessWidget {
                 const SizedBox(width: 12),
                 IconButton.filledTonal(
                   onPressed: onDelete,
-                  icon: const Icon(
-                    Icons.delete_outline_rounded,
-                    color: Colors.redAccent,
-                  ),
+                  icon: const Icon(Icons.delete_outline_rounded,
+                      color: Colors.redAccent),
                   style: IconButton.styleFrom(
                     backgroundColor: Colors.redAccent.withValues(alpha: .12),
                   ),
@@ -1413,9 +1197,7 @@ class _MemberProfileSheet extends StatelessWidget {
               child: Text(
                 'Son Etkinlikler (${memberHistory.length})',
                 style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
+                    fontSize: 15, fontWeight: FontWeight.w700),
               ),
             ),
             const SizedBox(height: 10),
@@ -1436,17 +1218,13 @@ class _MemberProfileSheet extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          h.task,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        Text(
-                          timeLabel(h.time),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.white.withValues(alpha: .45),
-                          ),
-                        ),
+                        Text(h.task,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(timeLabel(h.time),
+                            style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.white.withValues(alpha: .45))),
                       ],
                     ),
                   );
@@ -1460,11 +1238,7 @@ class _MemberProfileSheet extends StatelessWidget {
   }
 
   Widget _sheetStatBox(
-    String value,
-    String label,
-    IconData icon,
-    Color iconColor,
-  ) {
+      String value, String label, IconData icon, Color iconColor) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1475,19 +1249,14 @@ class _MemberProfileSheet extends StatelessWidget {
         children: [
           Icon(icon, color: iconColor, size: 24),
           const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
           const SizedBox(height: 2),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 10,
-              color: Colors.white.withValues(alpha: .6),
-            ),
-          ),
+          Text(label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 10, color: Colors.white.withValues(alpha: .6))),
         ],
       ),
     );
@@ -1533,9 +1302,7 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
         context,
         MemberProfile(
           name: name,
-          bio: bio.isNotEmpty
-              ? bio
-              : 'Ev işlerinde düzenli ve sorumluluk sahibiyim.',
+          bio: bio.isNotEmpty ? bio : 'Ev işlerinde düzenli ve sorumluluk sahibiyim.',
           color: _selectedColor,
           role: _selectedRole,
         ),
@@ -1580,10 +1347,8 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
               },
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Profil Rengi',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
+            const Text('Profil Rengi',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -1610,14 +1375,20 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Vazgeç'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Ekle')),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Ekle'),
+        ),
       ],
     );
   }
 }
 
 class _EditProfileDialog extends StatefulWidget {
-  const _EditProfileDialog({required this.member, required this.existingNames});
+  const _EditProfileDialog({
+    required this.member,
+    required this.existingNames,
+  });
 
   final MemberProfile member;
   final List<String> existingNames;
@@ -1698,10 +1469,8 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
               },
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Profil Rengi',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
+            const Text('Profil Rengi',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -1728,7 +1497,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Vazgeç'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Kaydet')),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Kaydet'),
+        ),
       ],
     );
   }
@@ -1763,7 +1535,10 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
   void _submit() {
     final title = _controller.text.trim();
     if (title.isNotEmpty) {
-      Navigator.pop(context, {'title': title, 'member': _selectedMember});
+      Navigator.pop(context, {
+        'title': title,
+        'member': _selectedMember,
+      });
     }
   }
 
@@ -1803,7 +1578,10 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Vazgeç'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Oluştur')),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Oluştur'),
+        ),
       ],
     );
   }
