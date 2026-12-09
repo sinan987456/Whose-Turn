@@ -13,6 +13,18 @@ service cloud.firestore {
       return /databases/$(database)/documents/groups/$(groupId)/members/$(userId);
     }
 
+    function memberProfilePath(groupId, userId) {
+      return /databases/$(database)/documents/groups/$(groupId)/profiles/$(userId);
+    }
+
+    function memberRatingPath(groupId, memberUid, raterUid) {
+      return /databases/$(database)/documents/groups/$(groupId)/profiles/$(memberUid)/ratings/$(raterUid);
+    }
+
+    function previewPath(groupId, userId) {
+      return /databases/$(database)/documents/groups/$(groupId)/previews/$(userId);
+    }
+
     function userGroupPath(userId, groupId) {
       return /databases/$(database)/documents/users/$(userId)/groups/$(groupId);
     }
@@ -43,6 +55,32 @@ service cloud.firestore {
         && exists(invitePath(code))
         && get(invitePath(code)).data.groupId == groupId
         && get(invitePath(code)).data.active == true;
+    }
+
+    function hasActivePreview(groupId) {
+      return signedIn()
+        && exists(previewPath(groupId, request.auth.uid))
+        && get(previewPath(groupId, request.auth.uid)).data.inviteCode is string
+        && hasActiveInvite(
+          groupId,
+          get(previewPath(groupId, request.auth.uid)).data.inviteCode
+        )
+        && get(invitePath(
+          get(previewPath(groupId, request.auth.uid)).data.inviteCode
+        )).data.previewEnabled == true;
+    }
+
+    function validRatingSummaryChange(groupId, memberUid, raterUid) {
+      let ratingPath = memberRatingPath(groupId, memberUid, raterUid);
+      let profile = get(memberProfilePath(groupId, memberUid)).data;
+      let existingRating = exists(ratingPath);
+      let oldRating = existingRating ? get(ratingPath).data.value : 0;
+      let newRating = getAfter(ratingPath).data.value;
+      let updatedProfile = getAfter(memberProfilePath(groupId, memberUid)).data;
+      return updatedProfile.ratingCount
+          == profile.ratingCount + (existingRating ? 0 : 1)
+        && updatedProfile.ratingTotal
+          == profile.ratingTotal + newRating - oldRating;
     }
 
     function isGroupJoin(groupId, memberUid) {
@@ -103,7 +141,119 @@ service cloud.firestore {
             ])
             && request.resource.data.joinedAt == request.time;
 
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      match /profiles/{memberUid} {
+        allow get, list: if isMember(groupId) || hasActivePreview(groupId);
+
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly([
+            'displayName', 'role', 'joinedAt', 'ratingTotal', 'ratingCount'
+          ])
+          && request.resource.data.displayName is string
+          && request.resource.data.role is string
+          && request.resource.data.joinedAt is timestamp
+          && request.resource.data.ratingTotal is int
+          && request.resource.data.ratingCount is int
+          && request.resource.data.ratingTotal == 0
+          && request.resource.data.ratingCount == 0
+          && (
+            memberUid == request.auth.uid
+              && getAfter(groupPath(groupId)).data.ownerUid == memberUid
+              && getAfter(memberPath(groupId, memberUid)).data.displayName
+                == request.resource.data.displayName
+              && getAfter(memberPath(groupId, memberUid)).data.role == 'owner'
+              && getAfter(memberPath(groupId, memberUid)).data.joinedAt
+                == request.resource.data.joinedAt
+            || isGroupJoin(groupId, memberUid)
+              && getAfter(memberPath(groupId, memberUid)).data.displayName
+                == request.resource.data.displayName
+              && getAfter(memberPath(groupId, memberUid)).data.role
+                == request.resource.data.role
+              && getAfter(memberPath(groupId, memberUid)).data.joinedAt
+                == request.resource.data.joinedAt
+            || isMember(groupId)
+              && memberUid in get(groupPath(groupId)).data.memberUids
+              && exists(memberPath(groupId, memberUid))
+              && get(memberPath(groupId, memberUid)).data.displayName
+                == request.resource.data.displayName
+              && get(memberPath(groupId, memberUid)).data.role
+                == request.resource.data.role
+              && get(memberPath(groupId, memberUid)).data.joinedAt
+                == request.resource.data.joinedAt
+          );
+
+        allow update: if signedIn()
+          && isMember(groupId)
+          && request.auth.uid in get(groupPath(groupId)).data.memberUids
+          && memberUid != request.auth.uid
+          && memberUid in get(groupPath(groupId)).data.memberUids
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['ratingTotal', 'ratingCount'])
+          && request.resource.data.ratingTotal is int
+          && request.resource.data.ratingCount is int
+          && request.resource.data.ratingCount >= 1
+          && request.resource.data.ratingTotal >= request.resource.data.ratingCount
+          && request.resource.data.ratingTotal
+            <= request.resource.data.ratingCount * 5
+          && validRatingSummaryChange(groupId, memberUid, request.auth.uid);
+
+        allow delete: if false;
+
+        match /ratings/{raterUid} {
+          allow get, list: if isMember(groupId);
+
+          allow create: if signedIn()
+            && isMember(groupId)
+            && raterUid == request.auth.uid
+            && memberUid != request.auth.uid
+            && request.auth.uid in get(groupPath(groupId)).data.memberUids
+            && memberUid in get(groupPath(groupId)).data.memberUids
+            && request.resource.data.keys().hasOnly([
+              'value', 'createdAt', 'updatedAt'
+            ])
+            && request.resource.data.value is int
+            && request.resource.data.value >= 1
+            && request.resource.data.value <= 5
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time
+            && validRatingSummaryChange(groupId, memberUid, raterUid);
+
+          allow update: if signedIn()
+            && isMember(groupId)
+            && raterUid == request.auth.uid
+            && memberUid != request.auth.uid
+            && request.auth.uid in get(groupPath(groupId)).data.memberUids
+            && memberUid in get(groupPath(groupId)).data.memberUids
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['value', 'updatedAt'])
+            && request.resource.data.value is int
+            && request.resource.data.value >= 1
+            && request.resource.data.value <= 5
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.updatedAt == request.time
+            && validRatingSummaryChange(groupId, memberUid, raterUid);
+
+          allow delete: if false;
+        }
+      }
+
+      match /previews/{previewUid} {
+        allow get: if signedIn() && previewUid == request.auth.uid;
+        allow list: if false;
+
+        allow create, update: if signedIn()
+          && previewUid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['inviteCode', 'createdAt'])
+          && request.resource.data.inviteCode is string
+          && hasActiveInvite(groupId, request.resource.data.inviteCode)
+          && get(invitePath(request.resource.data.inviteCode))
+            .data.previewEnabled == true
+          && request.resource.data.createdAt == request.time;
+
+        allow delete: if signedIn() && previewUid == request.auth.uid;
       }
 
       match /tasks/{taskId} {
@@ -111,13 +261,16 @@ service cloud.firestore {
 
         allow create: if isMemberAfter(groupId)
           && request.resource.data.keys().hasOnly([
-            'title', 'turn', 'completedCount', 'createdAt'
+            'title', 'turn', 'completedCount', 'effortPoints', 'createdAt'
           ])
           && request.resource.data.title is string
           && request.resource.data.title.size() > 0
           && request.resource.data.title.size() <= 100
           && request.resource.data.turn == 0
           && request.resource.data.completedCount == 0
+          && request.resource.data.effortPoints is int
+          && request.resource.data.effortPoints >= 1
+          && request.resource.data.effortPoints <= 5
           && request.resource.data.createdAt == request.time;
 
         allow update: if isMember(groupId)
@@ -128,6 +281,13 @@ service cloud.firestore {
             == (resource.data.turn + 1)
               % get(groupPath(groupId)).data.memberUids.size()
           && request.resource.data.completedCount == resource.data.completedCount + 1;
+
+        allow update: if isMember(groupId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['effortPoints'])
+          && request.resource.data.effortPoints is int
+          && request.resource.data.effortPoints >= 1
+          && request.resource.data.effortPoints <= 5;
 
         allow delete: if isMember(groupId);
       }
@@ -187,10 +347,12 @@ service cloud.firestore {
       allow create: if signedIn()
         && code.matches('^[A-Za-z0-9_-]{43}$')
         && request.resource.data.keys().hasOnly([
-          'groupId', 'groupName', 'createdBy', 'active', 'createdAt'
+          'groupId', 'groupName', 'createdBy', 'active', 'previewEnabled',
+          'createdAt'
         ])
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.active == true
+        && request.resource.data.previewEnabled == true
         && request.resource.data.createdAt == request.time
         && request.resource.data.groupName
           == get(groupPath(request.resource.data.groupId)).data.name
