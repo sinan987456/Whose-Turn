@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "46582207347",
+    "project_id": "whose-turn-90bfc",
+    "storage_bucket": "whose-turn-90bfc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:46582207347:android:cb586cc4d1a2bd96156b06",
+        "android_client_info": {
+          "package_name": "com.example.sira_kimde"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAKsinfkv7PdrUjb872QrkhUuI-skh-yWk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
