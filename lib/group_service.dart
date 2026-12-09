@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'task_effort.dart';
+
 const sampleTaskTitles = [
   'Bulaşıkları yıka',
   'Çöpleri çıkar',
@@ -24,6 +26,18 @@ class JoinedGroup {
 
   final String id;
   final String name;
+}
+
+class GroupPreview {
+  const GroupPreview({
+    required this.id,
+    required this.name,
+    required this.inviteCode,
+  });
+
+  final String id;
+  final String name;
+  final String inviteCode;
 }
 
 String firestoreErrorMessage(FirebaseException error) {
@@ -55,6 +69,12 @@ class GroupService {
   CollectionReference<Map<String, dynamic>> get _groups =>
       _firestore.collection('groups');
 
+  CollectionReference<Map<String, dynamic>> _memberships(String groupId) =>
+      _groups.doc(groupId).collection('members');
+
+  CollectionReference<Map<String, dynamic>> _profiles(String groupId) =>
+      _groups.doc(groupId).collection('profiles');
+
   CollectionReference<Map<String, dynamic>> _userGroups(String uid) =>
       _firestore.collection('users').doc(uid).collection('groups');
 
@@ -65,10 +85,22 @@ class GroupService {
       _groups.doc(groupId).snapshots();
 
   Stream<QuerySnapshot<Map<String, dynamic>>> watchMembers(String groupId) =>
-      _groups
-          .doc(groupId)
-          .collection('members')
-          .orderBy('joinedAt')
+      _profiles(groupId).orderBy('joinedAt').snapshots();
+
+  Stream<DocumentSnapshot<Map<String, dynamic>>> watchMember(
+    String groupId,
+    String memberUid,
+  ) => _profiles(groupId).doc(memberUid).snapshots();
+
+  Stream<DocumentSnapshot<Map<String, dynamic>>> watchMemberRating({
+    required String groupId,
+    required String memberUid,
+    required String raterUid,
+  }) =>
+      _profiles(groupId)
+          .doc(memberUid)
+          .collection('ratings')
+          .doc(raterUid)
           .snapshots();
 
   Stream<QuerySnapshot<Map<String, dynamic>>> watchTasks(String groupId) =>
@@ -113,6 +145,13 @@ class GroupService {
       'role': 'owner',
       'joinedAt': FieldValue.serverTimestamp(),
     });
+    batch.set(groupRef.collection('profiles').doc(user.uid), {
+      'displayName': displayName,
+      'role': 'owner',
+      'joinedAt': FieldValue.serverTimestamp(),
+      'ratingTotal': 0,
+      'ratingCount': 0,
+    });
     batch.set(_userGroups(user.uid).doc(groupRef.id), {
       'groupId': groupRef.id,
       'name': groupName,
@@ -125,6 +164,7 @@ class GroupService {
         'title': title,
         'turn': 0,
         'completedCount': 0,
+        'effortPoints': suggestTaskEffort(title),
         'createdAt': FieldValue.serverTimestamp(),
       });
     }
@@ -181,31 +221,186 @@ class GroupService {
       'joinedAt': FieldValue.serverTimestamp(),
       'inviteCode': normalizedCode,
     });
+    batch.set(groupRef.collection('profiles').doc(user.uid), {
+      'displayName': displayName,
+      'role': 'member',
+      'joinedAt': FieldValue.serverTimestamp(),
+      'ratingTotal': 0,
+      'ratingCount': 0,
+    });
     batch.set(userGroupRef, {
       'groupId': groupId,
       'name': invite['groupName'],
       'role': 'member',
       'joinedAt': FieldValue.serverTimestamp(),
     });
+    batch.delete(groupRef.collection('previews').doc(user.uid));
     await batch.commit();
     return JoinedGroup(id: groupId, name: invite['groupName'] as String);
   }
 
-  Future<void> addTask({required String groupId, required String title}) async {
+  Future<GroupPreview> previewGroup({
+    required User user,
+    required String code,
+  }) async {
+    final normalizedCode = code.trim();
+    if (!RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(normalizedCode)) {
+      throw const GroupServiceError('Davet kodu geçerli görünmüyor.');
+    }
+
+    final inviteSnapshot = await _firestore
+        .collection('invites')
+        .doc(normalizedCode)
+        .get();
+    final invite = inviteSnapshot.data();
+    if (inviteSnapshot.exists != true ||
+        invite == null ||
+        invite['active'] != true ||
+        invite['groupId'] is! String ||
+        invite['groupName'] is! String) {
+      throw const GroupServiceError('Davet kodu geçersiz veya iptal edilmiş.');
+    }
+    if (invite['previewEnabled'] != true) {
+      throw const GroupServiceError(
+        'Bu eski davet kodu ekip önizlemesini desteklemiyor. '
+        'Grup sahibinden yeni bir kod isteyin.',
+      );
+    }
+
+    final groupId = invite['groupId'] as String;
+    await _groups.doc(groupId).collection('previews').doc(user.uid).set({
+      'inviteCode': normalizedCode,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return GroupPreview(
+      id: groupId,
+      name: invite['groupName'] as String,
+      inviteCode: normalizedCode,
+    );
+  }
+
+  Future<void> clearGroupPreview({
+    required User user,
+    required String groupId,
+  }) => _groups.doc(groupId).collection('previews').doc(user.uid).delete();
+
+  Future<void> ensureMemberProfiles(String groupId) async {
+    final membershipSnapshot = await _memberships(groupId).get();
+    final profileSnapshot = await _profiles(groupId).get();
+    final existingProfileIds = profileSnapshot.docs
+        .map((profile) => profile.id)
+        .toSet();
+    final missingProfiles = membershipSnapshot.docs
+        .where((member) => !existingProfileIds.contains(member.id))
+        .toList();
+
+    for (var start = 0; start < missingProfiles.length; start += 450) {
+      final batch = _firestore.batch();
+      final end = min(start + 450, missingProfiles.length);
+      for (final member in missingProfiles.sublist(start, end)) {
+        final data = member.data();
+        batch.set(_profiles(groupId).doc(member.id), {
+          'displayName': data['displayName'],
+          'role': data['role'],
+          'joinedAt': data['joinedAt'],
+          'ratingTotal': 0,
+          'ratingCount': 0,
+        });
+      }
+      await batch.commit();
+    }
+  }
+
+  Future<void> addTask({
+    required String groupId,
+    required String title,
+    required int effortPoints,
+  }) async {
     final taskTitle = title.trim();
     if (taskTitle.isEmpty || taskTitle.length > 100) {
       throw const GroupServiceError('Görev adı 1-100 karakter olmalı.');
+    }
+    if (effortPoints < 1 || effortPoints > 5) {
+      throw const GroupServiceError('Efor puanı 1-5 arasında olmalı.');
     }
     await _groups.doc(groupId).collection('tasks').add({
       'title': taskTitle,
       'turn': 0,
       'completedCount': 0,
+      'effortPoints': effortPoints,
       'createdAt': FieldValue.serverTimestamp(),
     });
   }
 
   Future<void> deleteTask({required String groupId, required String taskId}) =>
       _groups.doc(groupId).collection('tasks').doc(taskId).delete();
+
+  Future<void> updateTaskEffort({
+    required String groupId,
+    required String taskId,
+    required int effortPoints,
+  }) async {
+    if (effortPoints < 1 || effortPoints > 5) {
+      throw const GroupServiceError('Efor puanı 1-5 arasında olmalı.');
+    }
+    await _groups.doc(groupId).collection('tasks').doc(taskId).update({
+      'effortPoints': effortPoints,
+    });
+  }
+
+  Future<void> rateMember({
+    required User user,
+    required String groupId,
+    required String memberUid,
+    required int rating,
+  }) async {
+    if (rating < 1 || rating > 5) {
+      throw const GroupServiceError('Puan 1-5 yıldız arasında olmalı.');
+    }
+    if (memberUid == user.uid) {
+      throw const GroupServiceError('Kendinize puan veremezsiniz.');
+    }
+
+    final profileRef = _profiles(groupId).doc(memberUid);
+    final ratingRef = profileRef.collection('ratings').doc(user.uid);
+    await _firestore.runTransaction((transaction) async {
+      final profileSnapshot = await transaction.get(profileRef);
+      final ratingSnapshot = await transaction.get(ratingRef);
+      if (!profileSnapshot.exists) {
+        throw const GroupServiceError('Bu grup üyesi artık bulunamıyor.');
+      }
+
+      final profile = profileSnapshot.data()!;
+      final ratingTotal = profile['ratingTotal'];
+      final ratingCount = profile['ratingCount'];
+      if (ratingTotal is! int || ratingCount is! int) {
+        throw const GroupServiceError('Üye puan verileri okunamadı.');
+      }
+
+      final previousRating = ratingSnapshot.data()?['value'];
+      if (ratingSnapshot.exists && previousRating is! int) {
+        throw const GroupServiceError('Önceki üye puanı geçersiz.');
+      }
+      final previousValue = previousRating as int? ?? 0;
+      transaction.update(profileRef, {
+        'ratingTotal': ratingTotal + rating - previousValue,
+        'ratingCount': ratingCount + (ratingSnapshot.exists ? 0 : 1),
+      });
+
+      if (ratingSnapshot.exists) {
+        transaction.update(ratingRef, {
+          'value': rating,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        transaction.set(ratingRef, {
+          'value': rating,
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    });
+  }
 
   Future<String> completeTask({
     required User user,
@@ -263,12 +458,14 @@ class GroupService {
       );
     }
 
+    await ensureMemberProfiles(groupId);
     final code = createSecureInviteCode();
     await _firestore.collection('invites').doc(code).set({
       'groupId': groupId,
       'groupName': group['name'],
       'createdBy': user.uid,
       'active': true,
+      'previewEnabled': true,
       'createdAt': FieldValue.serverTimestamp(),
     });
     return code;

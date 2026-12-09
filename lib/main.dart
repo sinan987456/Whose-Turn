@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'authentication.dart';
 import 'firebase_options.dart';
+import 'groups.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,7 +40,7 @@ class AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
+      stream: FirebaseAuth.instance.userChanges(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Scaffold(
@@ -59,12 +60,17 @@ class AuthGate extends StatelessWidget {
             body: Center(child: CircularProgressIndicator()),
           );
         }
-        final isAuthenticated = snapshot.data != null;
+        final user = snapshot.data;
         return Stack(
           fit: StackFit.expand,
           children: [
-            Offstage(offstage: !isAuthenticated, child: const HomePage()),
-            if (!isAuthenticated)
+            Offstage(
+              offstage: user == null,
+              child: user == null
+                  ? const SizedBox.shrink()
+                  : HomePage(user: user),
+            ),
+            if (user == null)
               AuthPage(
                 onSignIn: (email, password) async {
                   await FirebaseAuth.instance.signInWithEmailAndPassword(
@@ -139,7 +145,9 @@ class HistoryEntry {
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({required this.user, super.key});
+
+  final User user;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -364,6 +372,7 @@ class _HomePageState extends State<HomePage> {
       _buildHistoryPage(),
       _buildTeamPage(),
       _buildMyProfilePage(),
+      GroupsPage(user: widget.user),
     ];
 
     return Scaffold(
@@ -451,6 +460,10 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(
             icon: Icon(Icons.person_rounded),
             label: 'Profil',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.group_add_rounded),
+            label: 'Gruplar',
           ),
         ],
       ),
