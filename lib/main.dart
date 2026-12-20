@@ -1,10 +1,26 @@
+
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'app_theme.dart';
 import 'authentication.dart';
+import 'complete_task_sheet.dart';
 import 'firebase_options.dart';
+import 'group_service.dart';
+import 'group_workspace.dart';
 import 'groups.dart';
+import 'models/chore_models.dart';
+import 'router/app_router.dart';
+import 'state/app_controller.dart';
+import 'superapp_widgets.dart';
+import 'task_effort.dart';
+
+export 'models/chore_models.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,209 +28,232 @@ Future<void> main() async {
   runApp(const SiraKimdeApp());
 }
 
-class SiraKimdeApp extends StatelessWidget {
-  const SiraKimdeApp({super.key});
+class SiraKimdeApp extends StatefulWidget {
+  const SiraKimdeApp({super.key, this.controller});
+
+  final AppController? controller;
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Sıra Kimde?',
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF10131C),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF8B7CFF),
-          brightness: Brightness.dark,
-        ),
-      ),
-      home: const AuthGate(),
-    );
-  }
+  State<SiraKimdeApp> createState() => _SiraKimdeAppState();
 }
 
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+class _SiraKimdeAppState extends State<SiraKimdeApp> {
+  late final bool _ownsController = widget.controller == null;
+  late final AppController _controller = widget.controller ?? AppController();
+  late final AppRouteParser _routeParser = AppRouteParser();
+  late final AppRouterDelegate _routerDelegate = AppRouterDelegate(
+    controller: _controller,
+    loadingBuilder: (_) =>
+        const Scaffold(body: Center(child: CircularProgressIndicator())),
+    errorBuilder: (_, error) => Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'Oturum durumu alınamadı: $error',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
+    ),
+    authBuilder: (_) => AuthPage(
+      onSignIn: _controller.signInWithEmail,
+      onRegister: _controller.registerWithEmail,
+      onRegisterWithName: (displayName, email, password) => _controller
+          .registerWithEmail(email, password, displayName: displayName),
+    ),
+    homeBuilder: (_) => HomePage(controller: _controller),
+  );
+
+  @override
+  void dispose() {
+    _routerDelegate.dispose();
+    if (_ownsController) {
+      _controller.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.userChanges(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Oturum durumu alınamadı: ${snapshot.error}',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          );
-        }
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        final user = snapshot.data;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            Offstage(
-              offstage: user == null,
-              child: user == null
-                  ? const SizedBox.shrink()
-                  : HomePage(user: user),
-            ),
-            if (user == null)
-              AuthPage(
-                onSignIn: (email, password) async {
-                  await FirebaseAuth.instance.signInWithEmailAndPassword(
-                    email: email,
-                    password: password,
-                  );
-                },
-                onRegister: (email, password) async {
-                  await FirebaseAuth.instance.createUserWithEmailAndPassword(
-                    email: email,
-                    password: password,
-                  );
-                },
-              ),
-          ],
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: appThemeMode,
+      builder: (context, mode, _) {
+        return MaterialApp.router(
+          debugShowCheckedModeBanner: false,
+          title: 'Sıra Kimde?',
+          theme: buildAppTheme(),
+          darkTheme: buildDarkAppTheme(),
+          themeMode: mode,
+          routerDelegate: _routerDelegate,
+          routeInformationParser: _routeParser,
         );
       },
     );
   }
 }
 
-const List<Color> profileColors = [
-  Color(0xFF5146A8),
-  Color(0xFF236B62),
-  Color(0xFFB74E4E),
-  Color(0xFFB7814E),
-  Color(0xFF4E8DB7),
-  Color(0xFF8B7CFF),
-  Color(0xFF70D6B0),
-];
+class ChoreRepository {
+  ChoreRepository({FirebaseFirestore? firestore})
+      : _db = firestore ?? FirebaseFirestore.instance;
 
-class MemberProfile {
-  MemberProfile({
-    required this.name,
-    required this.color,
-    this.role = 'Üye',
-    this.bio = 'Ev işlerinde düzenli ve sorumluluk sahibiyim.',
-    DateTime? joinedAt,
-  }) : joinedAt = joinedAt ?? DateTime.now();
+  final FirebaseFirestore _db;
 
-  String name;
-  Color color;
-  String role;
-  String bio;
-  DateTime joinedAt;
+  CollectionReference tasksRef(String groupId) =>
+      _db.collection('groups').doc(groupId).collection('tasks');
 
-  String get avatarText => name.isNotEmpty ? name[0].toUpperCase() : '?';
-}
+  CollectionReference historyRef(String groupId) =>
+      _db.collection('groups').doc(groupId).collection('history');
 
-class Task {
-  Task({
-    required this.title,
-    required this.members,
-    this.turn = 0,
-    this.completedCount = 0,
-  });
+  Future<void> addTask({
+    required String groupId,
+    required String title,
+    required List<String> members,
+    int effortPoints = 1,
+  }) async {
+    await tasksRef(groupId).add({
+      'title': title,
+      'members': members,
+      'turn': 0,
+      'completedCount': 0,
+      'effortPoints': effortPoints,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
 
-  final String title;
-  final List<String> members;
-  int turn;
-  int completedCount;
+  Future<void> deleteTask(String groupId, String taskId) =>
+      tasksRef(groupId).doc(taskId).delete();
 
-  String get currentMember =>
-      members.isEmpty ? '' : members[turn % members.length];
-}
+  Future<void> skipTurn({required String groupId, required String taskId}) async {
+    await _db.runTransaction((tx) async {
+      final ref = tasksRef(groupId).doc(taskId);
+      final snap = await tx.get(ref);
+      final data = snap.data() as Map<String, dynamic>?;
+      if (data == null) return;
+      final members = (data['members'] as List<dynamic>? ?? const []);
+      if (members.isEmpty) return;
+      final turn = (data['turn'] as int?) ?? 0;
+      tx.update(ref, {'turn': (turn + 1) % members.length});
+    });
+  }
 
-class HistoryEntry {
-  HistoryEntry(this.task, this.member, this.time);
-  final String task;
-  final String member;
-  final DateTime time;
+  Future<void> completeTaskTx({
+    required String groupId,
+    required String taskId,
+    required String taskTitle,
+    required String completedBy,
+    required int effortPoints,
+    int? rating,
+  }) async {
+    final taskRef = tasksRef(groupId).doc(taskId);
+    final logRef = historyRef(groupId).doc();
+
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(taskRef);
+      final data = snap.data() as Map<String, dynamic>?;
+      if (data == null) return;
+      final members = (data['members'] as List<dynamic>? ?? const []);
+      if (members.isEmpty) return;
+      final turn = (data['turn'] as int?) ?? 0;
+      final completedCount = (data['completedCount'] as int?) ?? 0;
+
+      tx.update(taskRef, {
+        'turn': (turn + 1) % members.length,
+        'completedCount': completedCount + 1,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      tx.set(logRef, {
+        'task': taskTitle,
+        'member': completedBy,
+        'effortPoints': effortPoints,
+        'rating': rating,
+        'time': FieldValue.serverTimestamp(),
+      });
+    });
+  }
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({required this.user, super.key});
+  const HomePage({required this.controller, super.key});
 
-  final User user;
+  final AppController controller;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  int _tab = 0;
-  late String _activeProfileName;
+  final ChoreRepository _repo = ChoreRepository();
+  final GlobalKey<GroupWorkspaceViewState> _workspaceKey =
+      GlobalKey<GroupWorkspaceViewState>();
+  final TextEditingController _searchController = TextEditingController();
+  String _taskFilter = 'all';
 
-  final List<MemberProfile> _members = [
-    MemberProfile(
-      name: 'Sinan',
-      color: const Color(0xFF5146A8),
-      role: 'Ev Sahibi',
-      bio: 'Ev düzenine önem veririm. Görevleri zamanında tamamlarım.',
-      joinedAt: DateTime.now().subtract(const Duration(days: 30)),
-    ),
-    MemberProfile(
-      name: 'Emre',
-      color: const Color(0xFF236B62),
-      role: 'Üye',
-      bio: 'Sorumluluklarımı aksatmam, temizliğe özen gösteririm.',
-      joinedAt: DateTime.now().subtract(const Duration(days: 15)),
-    ),
-  ];
-
-  late final List<Task> _tasks = [
-    Task(title: 'Bulaşıkları yıka', members: _memberNames),
-    Task(
-      title: 'Çöpleri çıkar',
-      members: _memberNames.reversed.toList(),
-      turn: 1,
-    ),
-    Task(title: 'Ortak alanı temizle', members: _memberNames),
-  ];
-
-  final List<HistoryEntry> _history = [];
+  AppController get _ctrl => widget.controller;
+  User? get _user => _ctrl.user;
+  int get _tab => _ctrl.tabIndex;
+  String? get _activeGroupId => _ctrl.activeGroupId;
+  String get _searchQuery => _ctrl.searchQuery;
+  String get _primaryUserName => _ctrl.primaryUserName;
+  String get _activeProfileName => _ctrl.activeProfileName;
+  String get _myUserCode => _ctrl.myUserCode;
+  List<MemberProfile> get _members => _ctrl.members;
+  List<String> get _memberNames => _ctrl.memberNames;
+  List<Task> get _tasks => _ctrl.tasks;
+  List<HistoryEntry> get _history => _ctrl.history;
+  int get _totalCompleted => _ctrl.totalCompleted;
+  MemberProfile get _activeProfile => _ctrl.activeProfile;
 
   @override
-  void initState() {
-    super.initState();
-    _activeProfileName = _members.first.name;
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
-  List<String> get _memberNames => _members.map((m) => m.name).toList();
+  MemberProfile _getMemberProfile(String name) => _ctrl.getMemberProfile(name);
 
-  int get _totalCompleted => _history.length;
-
-  MemberProfile get _activeProfile => _getMemberProfile(_activeProfileName);
-
-  MemberProfile _getMemberProfile(String name) {
-    return _members.firstWhere(
-      (m) => m.name == name,
-      orElse: () => _members.isNotEmpty
-          ? _members.first
-          : MemberProfile(name: name, color: const Color(0xFF8B7CFF)),
-    );
-  }
-
-  void _completeTask(Task task) {
+  Future<void> _completeTaskWithRating(Task task) async {
     if (task.members.isEmpty) return;
     final person = task.currentMember;
-    setState(() {
-      _history.insert(0, HistoryEntry(task.title, person, DateTime.now()));
-      task.turn = (task.turn + 1) % task.members.length;
-      task.completedCount++;
-    });
+    final result = await showCompleteTaskSheet(
+      context,
+      taskTitle: task.title,
+      memberName: person,
+      initialEffort: task.effortPoints,
+    );
+    if (result == null || !mounted) return;
+
+    final groupId = _activeGroupId;
+    if (groupId != null && task.id != null) {
+      await _repo.completeTaskTx(
+        groupId: groupId,
+        taskId: task.id!,
+        taskTitle: task.title,
+        completedBy: person,
+        effortPoints: result.effortPoints,
+        rating: result.rating,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '$person görevi tamamladı (${result.rating}★, ${result.effortPoints} efor).',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    _ctrl.completeTask(
+      task,
+      effortPoints: result.effortPoints,
+      rating: result.rating,
+      note: result.note,
+      tags: result.tags,
+    );
 
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -225,6 +264,21 @@ class _HomePageState extends State<HomePage> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  String _fairestSuggestedMember() {
+    if (_members.isEmpty) return '';
+    final loads = _ctrl.memberEffortTotals();
+    var best = _members.first.name;
+    var bestLoad = loads[best] ?? 0;
+    for (final m in _members) {
+      final load = loads[m.name] ?? 0;
+      if (load < bestLoad) {
+        bestLoad = load;
+        best = m.name;
+      }
+    }
+    return best;
   }
 
   Future<void> _showAddTaskDialog() async {
@@ -238,39 +292,66 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    final result = await showDialog<Map<String, String>>(
+    final result = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (context) => _AddTaskDialog(members: _memberNames),
+      builder: (context) => _AddTaskDialog(
+        members: _memberNames,
+        suggestedMember: _fairestSuggestedMember(),
+      ),
     );
 
     if (result != null) {
-      setState(() {
-        final order = [..._memberNames];
-        final first = result['member']!;
-        order.remove(first);
-        order.insert(0, first);
-        _tasks.add(Task(title: result['title']!, members: order));
-      });
+      final order = [..._memberNames];
+      final first = result['member'] as String;
+      order.remove(first);
+      order.insert(0, first);
+      final title = result['title'] as String;
+      final effort = (result['effortPoints'] as int?) ?? suggestTaskEffort(title);
+      final category = (result['category'] as String?) ?? 'Genel';
+      final note = (result['note'] as String?) ?? '';
+
+      final groupId = _activeGroupId;
+      if (groupId != null) {
+        await _repo.addTask(
+          groupId: groupId,
+          title: title,
+          members: order,
+          effortPoints: effort,
+        );
+        return;
+      }
+
+      _ctrl.addTask(
+        title: title,
+        firstMember: first,
+        effortPoints: effort,
+        category: category,
+        note: note,
+      );
     }
   }
 
   Future<void> _showAddMemberDialog() async {
     final newMember = await showDialog<MemberProfile>(
       context: context,
-      builder: (context) => _AddMemberDialog(existingNames: _memberNames),
+      builder: (context) => AddMemberByIdDialog(
+        existingNames: _memberNames,
+        existingMemberIds: _members.map((m) => m.memberId.toUpperCase()).toSet(),
+        existingUids: _members.map((m) => m.uid).whereType<String>().toSet(),
+        currentUid: _user?.uid,
+        onLookupUser: _ctrl.findUserByIdOrEmail,
+      ),
     );
 
-    if (newMember != null && !_memberNames.contains(newMember.name)) {
-      setState(() {
-        _members.add(newMember);
-        for (final task in _tasks) {
-          task.members.add(newMember.name);
-        }
-      });
+    if (newMember != null) {
+      _ctrl.addMember(newMember);
     }
   }
 
   void _showProfileBottomSheet(MemberProfile member) {
+    final waitingTasks = _tasks
+        .where((t) => t.currentMember == member.name)
+        .toList();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -278,11 +359,19 @@ class _HomePageState extends State<HomePage> {
       builder: (context) => _MemberProfileSheet(
         member: member,
         completedCount: _history.where((h) => h.member == member.name).length,
-        activeTurnCount: _tasks
-            .where((t) => t.currentMember == member.name)
-            .length,
+        activeTurnCount: waitingTasks.length,
         totalTeamMembers: _members.length,
         memberHistory: _history.where((h) => h.member == member.name).toList(),
+        waitingTasks: waitingTasks,
+        onTapCompleted: () => _showDemoHistorySheet(
+          title: '${member.name} · Tamamlanan Görevler',
+          entries: _history.where((h) => h.member == member.name).toList(),
+        ),
+        onTapWaiting: () => _showDemoTasksSheet(
+          title: '${member.name} · Sıradaki Görevler',
+          tasks: waitingTasks,
+          emptyText: '${member.name} için sırada bekleyen görev yok.',
+        ),
         onEdit: () async {
           Navigator.pop(context);
           _editMemberProfile(member);
@@ -294,6 +383,310 @@ class _HomePageState extends State<HomePage> {
               }
             : null,
         timeLabel: _timeLabel,
+      ),
+    );
+  }
+
+  void _showDemoTasksSheet({
+    required String title,
+    required List<Task> tasks,
+    required String emptyText,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (tasks.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: Center(
+                    child: Text(
+                      emptyText,
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 360),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: tasks.length,
+                    itemBuilder: (_, index) {
+                      final task = tasks[index];
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: AppColors.effortBg(task.effortPoints),
+                            child: Text(
+                              '${task.effortPoints}',
+                              style: TextStyle(
+                                color: AppColors.effortFg(task.effortPoints),
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            task.title,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            'Sıra: ${task.currentMember} · ${effortDifficultyLabel(task.effortPoints)}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          trailing: FilledButton.tonal(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _completeTaskWithRating(task);
+                            },
+                            child: const Text('Tamamla'),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showDemoHistorySheet({
+    required String title,
+    required List<HistoryEntry> entries,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (entries.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28),
+                  child: Center(
+                    child: Text(
+                      'Henüz tamamlanan görev yok.',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 360),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: entries.length,
+                    itemBuilder: (_, index) {
+                      final entry = entries[index];
+                      final ratingText = entry.rating != null
+                          ? ' · ${entry.rating}★'
+                          : '';
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: ListTile(
+                          leading: const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.secondary,
+                          ),
+                          title: Text(
+                            entry.task,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${effortDifficultyLabel(entry.effortPoints)} (${entry.effortPoints} efor)$ratingText',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          trailing: Text(
+                            _timeLabel(entry.time),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showDemoMembersSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Ekip Üyeleri (${_members.length})',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _showAddMemberDialog();
+                    },
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                    label: const Text('Kişi Ekle'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 340),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: _members.length,
+                  itemBuilder: (_, index) {
+                    final m = _members[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: m.color,
+                          child: Text(
+                            m.avatarText,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          m.name,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(m.role),
+                        trailing: Text(
+                          '${_history.where((h) => h.member == m.name).length} görev',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -312,51 +705,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _updateMember(String oldName, MemberProfile updated) {
-    setState(() {
-      final index = _members.indexWhere((m) => m.name == oldName);
-      if (index != -1) {
-        _members[index] = updated;
-      }
-      if (_activeProfileName == oldName) {
-        _activeProfileName = updated.name;
-      }
-      // Update member name across all active tasks and history records
-      if (oldName != updated.name) {
-        for (final task in _tasks) {
-          for (int i = 0; i < task.members.length; i++) {
-            if (task.members[i] == oldName) {
-              task.members[i] = updated.name;
-            }
-          }
-        }
-        for (int i = 0; i < _history.length; i++) {
-          if (_history[i].member == oldName) {
-            _history[i] = HistoryEntry(
-              _history[i].task,
-              updated.name,
-              _history[i].time,
-            );
-          }
-        }
-      }
-    });
+    _ctrl.updateMember(oldName, updated);
   }
 
   void _removeMember(String memberName) {
-    if (_members.length <= 1) return;
-    setState(() {
-      _members.removeWhere((m) => m.name == memberName);
-      if (_activeProfileName == memberName) {
-        _activeProfileName = _members.first.name;
-      }
-      for (final task in _tasks) {
-        task.members.remove(memberName);
-        if (task.members.isNotEmpty) {
-          task.turn = task.turn % task.members.length;
-        }
-      }
-      _tasks.removeWhere((task) => task.members.isEmpty);
-    });
+    _ctrl.removeMember(memberName);
   }
 
   String _timeLabel(DateTime time) {
@@ -365,114 +718,270 @@ class _HomePageState extends State<HomePage> {
     return '${time.day.toString().padLeft(2, '0')}.${time.month.toString().padLeft(2, '0')}.${time.year} • $hour:$minute';
   }
 
+  void _handleCenterFab() {
+    if (_activeGroupId != null) {
+      if (_tab != 0 && _tab != 2) {
+        _ctrl.setTabIndex(0);
+      }
+      _workspaceKey.currentState?.openAddTaskDialog();
+      return;
+    }
+    _showAddTaskDialog();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      _buildTasksPage(),
-      _buildHistoryPage(),
-      _buildTeamPage(),
-      _buildMyProfilePage(),
-      GroupsPage(user: widget.user),
-    ];
-
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 20,
-        title: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: const Color(0xFF8B7CFF).withValues(alpha: .18),
-                borderRadius: BorderRadius.circular(12),
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final user = _user;
+        if (user == null) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final avatarChar = _primaryUserName.isNotEmpty
+            ? _primaryUserName[0].toUpperCase()
+            : 'S';
+        return Scaffold(
+          backgroundColor: AppColors.bg(context),
+          body: Column(
+            children: [
+              SuperAppHeader(
+                searchController: _searchController,
+                searchHint: _tab == 4
+                    ? 'Grup veya proje ara...'
+                    : 'Görev, kişi veya ID ara...',
+                onSearchChanged: _ctrl.setSearchQuery,
+                modeLabel: _activeGroupId != null ? 'Canlı Grup' : 'Demo Modu',
+                avatarText: avatarChar,
+                onAvatarTap: () =>
+                    _ctrl.setTabIndex(_activeGroupId != null ? 2 : 3),
+                onToggleTheme: toggleAppThemeMode,
+                onSignOut: _signOut,
+                onInfo: () => showAboutDialog(
+                  context: context,
+                  applicationName: 'Sıra Kimde?',
+                  applicationVersion: '2.4',
+                  children: const [
+                    Text(
+                      'Ortak görevleri, projeleri ve sorumlulukları adil paylaş.',
+                    ),
+                  ],
+                ),
               ),
-              child: const Icon(
-                Icons.swap_horiz_rounded,
-                color: Color(0xFFB7ADFF),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: _buildCurrentTab(user),
+                ),
+              ),
+            ],
+          ),
+          bottomNavigationBar: SuperAppBottomNav(
+            currentTab: _tab,
+            thirdTabLabel: _activeGroupId != null ? 'Adalet' : 'Profil',
+            thirdTabIcon: _activeGroupId != null
+                ? Icons.balance_rounded
+                : Icons.person_rounded,
+            onSelectTab: _ctrl.setTabIndex,
+            onCenterAction: _handleCenterFab,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCurrentTab(User user) {
+    if (_tab == 4) {
+      return KeyedSubtree(
+        key: const ValueKey('groups'),
+        child: GroupsPage(
+          user: user,
+          activeGroupId: _activeGroupId,
+          searchQuery: _searchQuery,
+          onGroupSelected: _ctrl.selectGroup,
+          onUseDemoMode: _ctrl.useDemoMode,
+        ),
+      );
+    }
+
+    if (_activeGroupId != null) {
+      return KeyedSubtree(
+        key: ValueKey('workspace_${_activeGroupId}_$_tab'),
+        child: GroupWorkspaceView(
+          key: _workspaceKey,
+          user: user,
+          groupId: _activeGroupId!,
+          selectedTab: _tab,
+          searchQuery: _searchQuery,
+          onSwitchToTab: _ctrl.setTabIndex,
+          onSwitchToGroups: () => _ctrl.setTab(AppTab.groups),
+          onExitGroupMode: _ctrl.useDemoMode,
+        ),
+      );
+    }
+
+    if (_searchQuery.isNotEmpty) {
+      return KeyedSubtree(
+        key: ValueKey('demo_search_$_searchQuery'),
+        child: _buildDemoSearchResults(),
+      );
+    }
+
+    switch (_tab) {
+      case 0:
+        return KeyedSubtree(key: const ValueKey('tasks'), child: _buildTasksPage());
+      case 1:
+        return KeyedSubtree(key: const ValueKey('history'), child: _buildHistoryPage());
+      case 2:
+        return KeyedSubtree(key: const ValueKey('team'), child: _buildTeamPage());
+      default:
+        return KeyedSubtree(key: const ValueKey('profile'), child: _buildMyProfilePage());
+    }
+  }
+
+  Widget _buildDemoSearchResults() {
+    final q = _searchQuery;
+    final matchedTasks = _tasks
+        .where(
+          (t) =>
+              t.title.toLowerCase().contains(q) ||
+              t.currentMember.toLowerCase().contains(q) ||
+              t.members.any((m) => m.toLowerCase().contains(q)),
+        )
+        .toList();
+    final matchedMembers = _members
+        .where(
+          (m) =>
+              m.name.toLowerCase().contains(q) ||
+              m.role.toLowerCase().contains(q) ||
+              m.memberId.toLowerCase().contains(q),
+        )
+        .toList();
+    final matchedHistory = _history
+        .where(
+          (h) =>
+              h.task.toLowerCase().contains(q) ||
+              h.member.toLowerCase().contains(q),
+        )
+        .toList();
+    final total =
+        matchedTasks.length + matchedMembers.length + matchedHistory.length;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                'Arama Sonuçları ($total)',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.ink(context),
+                ),
               ),
             ),
-            const SizedBox(width: 11),
-            const Text(
-              'Sıra Kimde?',
-              style: TextStyle(fontWeight: FontWeight.w800),
+            TextButton.icon(
+              onPressed: () {
+                _searchController.clear();
+                _ctrl.setSearchQuery('');
+              },
+              icon: const Icon(Icons.close_rounded, size: 17),
+              label: const Text('Temizle'),
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Çıkış yap',
-            onPressed: _signOut,
-            icon: const Icon(Icons.logout_rounded),
-          ),
-          IconButton(
-            tooltip: 'Bilgi',
-            onPressed: () => showAboutDialog(
-              context: context,
-              applicationName: 'Sıra Kimde?',
-              applicationVersion: '2.1',
-              children: const [
-                Text(
-                  'Ortak görevleri adil ve sırayla takip etmenin kolay yolu.',
-                ),
-              ],
+        const SizedBox(height: 8),
+        if (total == 0)
+          _emptyState(
+            Icons.search_off_rounded,
+            'Sonuç bulunamadı',
+            '"$q" ile eşleşen görev, üye, ID veya geçmiş kaydı yok.',
+          )
+        else ...[
+          if (matchedTasks.isNotEmpty) ...[
+            Text(
+              'Görevler (${matchedTasks.length})',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: AppColors.inkSecondary(context),
+              ),
             ),
-            icon: const Icon(Icons.info_outline_rounded),
-          ),
-          const SizedBox(width: 8),
+            const SizedBox(height: 8),
+            ...matchedTasks.map(_taskCard),
+            const SizedBox(height: 12),
+          ],
+          if (matchedMembers.isNotEmpty) ...[
+            Text(
+              'Ekip Üyeleri (${matchedMembers.length})',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: AppColors.inkSecondary(context),
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final m in matchedMembers)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  onTap: () => _showProfileBottomSheet(m),
+                  leading: CircleAvatar(
+                    backgroundColor: m.color,
+                    child: Text(
+                      m.avatarText,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    m.name,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  subtitle: Text('${m.role} · ID: ${m.memberId}'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                ),
+              ),
+            const SizedBox(height: 12),
+          ],
+          if (matchedHistory.isNotEmpty) ...[
+            Text(
+              'Geçmiş (${matchedHistory.length})',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: AppColors.inkSecondary(context),
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final h in matchedHistory)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.check_circle_rounded,
+                    color: AppColors.secondary,
+                  ),
+                  title: Text(h.task),
+                  subtitle: Text('${h.member} · ${_timeLabel(h.time)}'),
+                ),
+              ),
+          ],
         ],
-      ),
-      body: SafeArea(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
-          child: pages[_tab],
-        ),
-      ),
-      floatingActionButton: _tab == 0
-          ? FloatingActionButton.extended(
-              onPressed: _showAddTaskDialog,
-              icon: const Icon(Icons.add),
-              label: const Text('Görev ekle'),
-            )
-          : _tab == 2
-          ? FloatingActionButton.extended(
-              onPressed: _showAddMemberDialog,
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Kişi ekle'),
-            )
-          : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (index) => setState(() => _tab = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.checklist_rounded),
-            label: 'Görevler',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.history_rounded),
-            label: 'Geçmiş',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.groups_rounded),
-            label: 'Ekip',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_rounded),
-            label: 'Profil',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.group_add_rounded),
-            label: 'Gruplar',
-          ),
-        ],
-      ),
+      ],
     );
   }
 
   Future<void> _signOut() async {
     try {
-      await FirebaseAuth.instance.signOut();
+      await _ctrl.signOut();
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -481,268 +990,931 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Widget _buildTasksPage() {
-    return ListView(
-      key: const ValueKey('tasks'),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
-      children: [
-        _welcomeCard(),
-        const SizedBox(height: 22),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'Aktif görevler',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-            Text(
-              '${_tasks.length} görev',
-              style: TextStyle(color: Colors.white.withValues(alpha: .55)),
-            ),
-          ],
+  void _showTemplatePacksSheet() {
+    const packs = <({
+      String title,
+      String subtitle,
+      IconData icon,
+      Color color,
+      List<({String title, String category})> items,
+    })>[
+      (
+        title: 'Ev & Mutfak Paketi',
+        subtitle: 'Bulaşık, çöp, ocak/tezgah ve ortak alışveriş sırası',
+        icon: Icons.home_work_rounded,
+        color: AppColors.magenta,
+        items: [
+          (title: 'Çöpü çıkar', category: 'Ev İşi'),
+          (title: 'Mutfak tezgahı & ocak temizliği', category: 'Ev İşi'),
+          (title: 'Market & eksik alışverişi', category: 'Alışveriş'),
+          (title: 'Banyo & lavabo düzeni', category: 'Ev İşi'),
+        ],
+      ),
+      (
+        title: 'Yazılım & Ders Projesi Paketi',
+        subtitle: 'PR inceleme, dokümantasyon, test ve demo hazırlığı',
+        icon: Icons.code_rounded,
+        color: AppColors.cobalt,
+        items: [
+          (title: 'PR inceleme ve kod kontrolü', category: 'Proje'),
+          (title: 'Haftalık sprint & rapor güncellemesi', category: 'Proje'),
+          (title: 'Test & hata kontrolü', category: 'Proje'),
+          (title: 'Sunum ve demo hazırlığı', category: 'Proje'),
+        ],
+      ),
+      (
+        title: 'Hafta Sonu Derin Temizlik',
+        subtitle: 'Buzdolabı, fırın, süpürme ve detaylı ortak alan bakımı',
+        icon: Icons.cleaning_services_rounded,
+        color: AppColors.secondary,
+        items: [
+          (title: 'Buzdolabı içi temizliği', category: 'Ev İşi'),
+          (title: 'Fırın & aspiratör temizliği', category: 'Ev İşi'),
+          (title: 'Tüm odaları süpür ve sil', category: 'Ev İşi'),
+        ],
+      ),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Hazır Görev Paketleri',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.ink(context),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Her görev başlığına göre otomatik 1-5 efor seviyesi atanır ve sıraya dağıtılır.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.inkSecondary(context),
+                ),
+              ),
+              const SizedBox(height: 14),
+              for (final pack in packs)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: pack.color.withValues(alpha: .14),
+                      child: Icon(pack.icon, color: pack.color),
+                    ),
+                    title: Text(
+                      pack.title,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: Text(
+                      '${pack.subtitle} (${pack.items.length} görev)',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: FilledButton.tonal(
+                      onPressed: () {
+                        final added = _ctrl.addTemplateTasks(pack.items);
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              added > 0
+                                  ? '$added yeni şablon görev sıraya eklendi!'
+                                  : 'Bu paketteki görevler zaten listende mevcut.',
+                            ),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      },
+                      child: const Text('Ekle'),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
-        if (_tasks.isEmpty)
-          _emptyState(
-            Icons.task_alt_rounded,
-            'Henüz görev yok',
-            'Sağ alttaki butondan ilk görevini oluştur.',
-          )
-        else
-          ..._tasks.map(_taskCard),
-        const SizedBox(height: 12),
-        _tipCard(),
-      ],
+      ),
     );
   }
 
-  Widget _welcomeCard() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF5146A8), Color(0xFF292B58)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+  void _showFairnessInsightsSheet() {
+    final efforts = _ctrl.memberEffortTotals();
+    final ratings = _ctrl.memberAverageRatings();
+    final maxEffort = efforts.values.fold<int>(1, (a, b) => a > b ? a : b);
+    final fairestName = _fairestSuggestedMember();
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Icon(Icons.balance_rounded, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Adalet & Efor Panosu',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.ink(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Sıradaki görev önerisi: $fairestName (en düşük toplam efor yükü)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.secondary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              for (final m in _members) ...[
+                Builder(
+                  builder: (_) {
+                    final e = efforts[m.name] ?? 0;
+                    final avg = ratings[m.name];
+                    final done = _history.where((h) => h.member == m.name).length;
+                    final ratio = maxEffort == 0 ? 0.0 : e / maxEffort;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 13,
+                                backgroundColor: m.color,
+                                child: Text(
+                                  m.avatarText,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  m.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '$e efor · $done görev${avg != null ? ' · ${avg.toStringAsFixed(1)}★' : ''}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.inkSecondary(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: LinearProgressIndicator(
+                              value: ratio.clamp(0.05, 1.0),
+                              minHeight: 8,
+                              backgroundColor: AppColors.muted(context),
+                              valueColor: AlwaysStoppedAnimation<Color>(m.color),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _tasks.isEmpty
+                      ? null
+                      : () {
+                          final changed = _ctrl.balanceTaskTurns();
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                changed > 0
+                                    ? '$changed görevin sırası efor yüküne göre adil dengelendi!'
+                                    : 'Görev sıraları zaten adil dağılmış durumda.',
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
+                  icon: const Icon(Icons.auto_fix_high_rounded),
+                  label: const Text('Sıraları Efor Yüküne Göre Dengele'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    );
+  }
+
+  Future<void> _showTransferTurnDialog(Task task) async {
+    if (task.members.length <= 1) return;
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('${task.title} · Sırayı Devret'),
         children: [
-          Row(
+          for (final m in task.members)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, m),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 14,
+                    backgroundColor: _getMemberProfile(m).color,
+                    child: Text(
+                      m.isNotEmpty ? m[0].toUpperCase() : '?',
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(m)),
+                  if (m == task.currentMember)
+                    const Text(
+                      'Mevcut',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked != null && picked != task.currentMember) {
+      _ctrl.assignTaskTurn(task, picked);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${task.title} sırası $picked kişisine devredildi.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _showEditTaskDialog(Task task) async {
+    var effort = task.effortPoints.clamp(1, 5);
+    var category = task.category;
+    final noteCtrl = TextEditingController(text: task.note);
+    const categories = ['Genel', 'Ev İşi', 'Proje', 'Alışveriş'];
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(task.title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Zorluk / Efor (${effortDifficultyLabel(effort)})',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment(value: 1, label: Text('1')),
+                    ButtonSegment(value: 2, label: Text('2')),
+                    ButtonSegment(value: 3, label: Text('3')),
+                    ButtonSegment(value: 4, label: Text('4')),
+                    ButtonSegment(value: 5, label: Text('5')),
+                  ],
+                  selected: {effort},
+                  onSelectionChanged: (s) => setLocal(() => effort = s.first),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  initialValue: categories.contains(category)
+                      ? category
+                      : categories.first,
+                  decoration: const InputDecoration(labelText: 'Kategori'),
+                  items: categories
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setLocal(() => category = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: noteCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Görev Notu',
+                    hintText: 'Örn. Sadece haftada iki kez',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Kaydet'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final updatedNote = noteCtrl.text.trim();
+    noteCtrl.dispose();
+    if (saved == true) {
+      _ctrl.updateTaskDetails(
+        task,
+        effortPoints: effort,
+        category: category,
+        note: updatedNote,
+      );
+    }
+  }
+
+  Widget _buildTasksPage() {
+    final baseTasks = _searchQuery.isEmpty
+        ? _tasks
+        : _tasks
+              .where(
+                (t) =>
+                    t.title.toLowerCase().contains(_searchQuery) ||
+                    t.currentMember.toLowerCase().contains(_searchQuery),
+              )
+              .toList();
+
+    final filteredTasks = switch (_taskFilter) {
+      'mine' =>
+        baseTasks.where((t) => t.currentMember == _activeProfileName).toList(),
+      'easy' => baseTasks.where((t) => t.effortPoints <= 2).toList(),
+      'hard' => baseTasks.where((t) => t.effortPoints >= 4).toList(),
+      _ => baseTasks,
+    };
+
+    final myWaitingTasks = _tasks
+        .where((t) => t.currentMember == _activeProfileName)
+        .toList();
+    final spotlightTask = myWaitingTasks.isNotEmpty
+        ? myWaitingTasks.first
+        : (_tasks.isNotEmpty ? _tasks.first : null);
+
+    final efforts = _ctrl.memberEffortTotals();
+    final totalEffort = efforts.values.fold<int>(0, (a, b) => a + b);
+    final fairestName = _fairestSuggestedMember();
+
+    final slides = <SuperAppPromoSlide>[
+      SuperAppPromoSlide(
+        badge: spotlightTask != null
+            ? 'SIRADAKİ GÖREV · ${effortDifficultyLabel(spotlightTask.effortPoints).toUpperCase()}'
+            : 'HAZIR ŞABLONLAR',
+        title: spotlightTask != null
+            ? spotlightTask.title
+            : 'Tüm görevler tamamlandı!',
+        subtitle: spotlightTask != null
+            ? 'Sıra: ${spotlightTask.currentMember} · ${spotlightTask.effortPoints} efor puanı'
+            : 'Hazır şablon paketlerinden veya + butonundan görev ekle',
+        ctaLabel: spotlightTask != null ? 'Tamamla ✓' : 'Şablon Aç',
+        icon: Icons.bolt_rounded,
+        gradient: AppColors.magentaGradient,
+        onTap: () {
+          if (spotlightTask != null) {
+            _completeTaskWithRating(spotlightTask);
+          } else {
+            _showTemplatePacksSheet();
+          }
+        },
+      ),
+      SuperAppPromoSlide(
+        badge: 'ADALET & EFOR DENGESİ',
+        title: '$_totalCompleted görev · $totalEffort toplam efor',
+        subtitle: fairestName.isNotEmpty
+            ? 'En hafif yük: $fairestName · Detaylı dağılımı gör'
+            : 'Üyeler arası efor ve yıldız dengesini incele',
+        ctaLabel: 'Panoyu Aç →',
+        icon: Icons.balance_rounded,
+        gradient: AppColors.violetGradient,
+        onTap: _showFairnessInsightsSheet,
+      ),
+    ];
+
+    final dark = isDarkMode(context);
+    final quickActions = <SuperAppQuickAction>[
+      SuperAppQuickAction(
+        label: 'Şablonlar',
+        icon: Icons.auto_awesome_motion_rounded,
+        color: AppColors.magenta,
+        onTap: _showTemplatePacksSheet,
+      ),
+      SuperAppQuickAction(
+        label: 'Adalet',
+        icon: Icons.balance_rounded,
+        color: AppColors.cobalt,
+        onTap: _showFairnessInsightsSheet,
+      ),
+      SuperAppQuickAction(
+        label: 'Sıramdakiler',
+        icon: Icons.assignment_turned_in_rounded,
+        color: const Color(0xFFEA580C),
+        badgeCount: myWaitingTasks.length,
+        onTap: () => setState(() {
+          _taskFilter = _taskFilter == 'mine' ? 'all' : 'mine';
+        }),
+      ),
+      SuperAppQuickAction(
+        label: dark ? 'Aydınlık' : 'Koyu Mod',
+        icon: dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+        color: dark ? AppColors.warning : AppColors.navy,
+        onTap: toggleAppThemeMode,
+      ),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.only(top: 2, bottom: 110),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Ev İşleri',
-                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
+                  'Hoş geldin, $_primaryUserName!',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.ink(context),
+                    letterSpacing: -0.6,
+                  ),
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
+                  horizontal: 10,
+                  vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .13),
+                  color: AppColors.primarySurface(context),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text(
-                  '●  Aktif',
-                  style: TextStyle(fontSize: 12, color: Colors.white),
+                child: Text(
+                  '${_tasks.length} aktif',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.magenta,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 5),
-          Text(
-            '${_members.length} kişi birlikte görevleri takip ediyor',
-            style: TextStyle(color: Colors.white.withValues(alpha: .75)),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              _statBox('${_tasks.length}', 'Aktif görev'),
-              const SizedBox(width: 10),
-              _statBox('$_totalCompleted', 'Tamamlanan'),
-              const SizedBox(width: 10),
-              _statBox('${_members.length}', 'Ekip üyesi'),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _statBox(String value, String label) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .10),
-          borderRadius: BorderRadius.circular(15),
         ),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.white.withValues(alpha: .72),
+        const SizedBox(height: 14),
+        SuperAppPromoCarousel(slides: slides),
+        const SizedBox(height: 18),
+        SuperAppQuickGrid(
+          title: 'Hızlı Araçlar',
+          actions: quickActions,
+        ),
+        if (_members.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Ekip Efor Özeti',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.ink(context),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: _tasks.isEmpty
+                              ? null
+                              : () {
+                                  final changed = _ctrl.balanceTaskTurns();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        changed > 0
+                                            ? '$changed görev adil sıraya göre dengelendi.'
+                                            : 'Görevler zaten dengeli dağılmış durumda.',
+                                      ),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                },
+                          icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                          label: const Text('Adil Dengele'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: _members.map((m) {
+                        final e = efforts[m.name] ?? 0;
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: m.color.withValues(alpha: .12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '${m.name}: $e efor',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink(context),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
+        ],
+        const SizedBox(height: 20),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Görev Sırası (${filteredTasks.length})',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.ink(context),
+                  letterSpacing: -0.35,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _showTemplatePacksSheet,
+                icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                label: const Text('Şablon Ekle'),
+              ),
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: 6),
+        SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              ChoiceChip(
+                label: const Text('Tümü'),
+                selected: _taskFilter == 'all',
+                onSelected: (_) => setState(() => _taskFilter = 'all'),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: Text('Sıramdakiler (${myWaitingTasks.length})'),
+                selected: _taskFilter == 'mine',
+                onSelected: (_) => setState(() => _taskFilter = 'mine'),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('Kolay (1-2)'),
+                selected: _taskFilter == 'easy',
+                onSelected: (_) => setState(() => _taskFilter = 'easy'),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('Zor (4-5)'),
+                selected: _taskFilter == 'hard',
+                onSelected: (_) => setState(() => _taskFilter = 'hard'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (filteredTasks.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: _emptyState(
+              Icons.task_alt_rounded,
+              'Bu filtrede görev yok',
+              'Filtreyi değiştirebilir veya + / Şablonlar ile yeni görev ekleyebilirsin.',
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Column(
+              children: filteredTasks.map(_taskCard).toList(),
+            ),
+          ),
+      ],
     );
   }
 
   Widget _taskCard(Task task) {
     final current = task.currentMember;
     final currentProfile = _getMemberProfile(current);
-    return Container(
+    return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(17),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1F2C),
-        borderRadius: BorderRadius.circular(21),
-        border: Border.all(color: Colors.white.withValues(alpha: .06)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 43,
-                height: 43,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySurface(context),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.task_alt_rounded,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        task.title,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink(context),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.secondarySurface(context),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${effortDifficultyLabel(task.effortPoints)} · ${task.effortPoints} efor',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.secondary,
+                              ),
+                            ),
+                          ),
+                          if (task.category != 'Genel')
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.muted(context),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                task.category,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.inkSecondary(context),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  onSelected: (value) async {
+                    if (value == 'skip') {
+                      final groupId = _activeGroupId;
+                      if (groupId != null && task.id != null) {
+                        await _repo.skipTurn(groupId: groupId, taskId: task.id!);
+                        return;
+                      }
+                      _ctrl.skipTaskTurn(task);
+                    } else if (value == 'transfer') {
+                      await _showTransferTurnDialog(task);
+                    } else if (value == 'edit') {
+                      await _showEditTaskDialog(task);
+                    } else if (value == 'delete') {
+                      final groupId = _activeGroupId;
+                      if (groupId != null && task.id != null) {
+                        await _repo.deleteTask(groupId, task.id!);
+                        return;
+                      }
+                      _ctrl.deleteTask(task);
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(
+                      value: 'skip',
+                      child: Text('Sırayı atla'),
+                    ),
+                    if (_activeGroupId == null && task.members.length > 1)
+                      const PopupMenuItem(
+                        value: 'transfer',
+                        child: Text('Sırayı devret (Takas)'),
+                      ),
+                    if (_activeGroupId == null)
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Zorluk / Not düzenle'),
+                      ),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Görevi sil'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            if (task.note.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                task.note,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.inkSecondary(context),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            GestureDetector(
+              onTap: () => _showProfileBottomSheet(currentProfile),
+              child: Container(
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF8B7CFF).withValues(alpha: .15),
+                  color: currentProfile.color.withValues(alpha: .1),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(
-                  Icons.task_alt_rounded,
-                  color: Color(0xFFB7ADFF),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  task.title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              PopupMenuButton<String>(
-                onSelected: (value) {
-                  if (value == 'delete') {
-                    setState(() => _tasks.remove(task));
-                  }
-                },
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'delete', child: Text('Görevi sil')),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 17),
-          GestureDetector(
-            onTap: () => _showProfileBottomSheet(currentProfile),
-            child: Container(
-              padding: const EdgeInsets.all(13),
-              decoration: BoxDecoration(
-                color: currentProfile.color.withValues(alpha: .15),
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 19,
-                    backgroundColor: currentProfile.color,
-                    child: Text(
-                      currentProfile.avatarText,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: currentProfile.color,
+                      child: Text(
+                        currentProfile.avatarText,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'ŞİMDİKİ SIRA',
-                          style: TextStyle(
-                            fontSize: 10,
-                            letterSpacing: 1.1,
-                            color: Colors.white.withValues(alpha: .55),
-                            fontWeight: FontWeight.w700,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'ŞİMDİKİ SIRA',
+                            style: TextStyle(
+                              fontSize: 10,
+                              letterSpacing: 1.0,
+                              color: AppColors.textMuted,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          current,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                          const SizedBox(height: 2),
+                          Text(
+                            current,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink(context),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  Text(
-                    '${task.completedCount} kez tamamlandı',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.white.withValues(alpha: .55),
+                    Text(
+                      '${task.completedCount} kez',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkSecondary(context),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 13),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Sıra: ${task.members.join('  →  ')}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.white.withValues(alpha: .55),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Sıra: ${task.members.join('  →  ')}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.inkSecondary(context),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: () => _completeTask(task),
-                icon: const Icon(Icons.check_rounded, size: 18),
-                label: const Text('Tamamladım'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF7567E8),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 13,
-                    vertical: 11,
-                  ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: () => _completeTaskWithRating(task),
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('Tamamladım'),
                 ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -751,21 +1923,24 @@ class _HomePageState extends State<HomePage> {
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: const Color(0xFF182A2B),
-        borderRadius: BorderRadius.circular(17),
+        color: AppColors.secondarySurface(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppColors.secondary.withValues(alpha: .25),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.lightbulb_outline_rounded, color: Color(0xFF70D6B0)),
+          const Icon(Icons.lightbulb_outline_rounded, color: AppColors.secondary),
           const SizedBox(width: 11),
           Expanded(
             child: Text(
-              'İpucu: Alt menüdeki Profil sekmesinden isminizi, biyografinizi ve istatistiklerinizi görüntüleyebilir, profili düzenleyebilirsiniz.',
+              'İpucu: Profil sekmesinde kendi Kullanıcı ID\'ni görebilir, Gruplar sekmesinden arkadaşlarını ID ile gerçek ekibe ekleyebilirsin.',
               style: TextStyle(
                 height: 1.4,
-                fontSize: 12,
-                color: Colors.white.withValues(alpha: .78),
+                fontSize: 12.5,
+                color: AppColors.ink(context),
               ),
             ),
           ),
@@ -776,19 +1951,22 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildHistoryPage() {
     return ListView(
-      key: const ValueKey('history'),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
       children: [
-        const Text(
-          'Görev geçmişi',
-          style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
+        Text(
+          'Görev Geçmişi',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: AppColors.ink(context),
+          ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
           'Tamamlanan görevleri ve kimin yaptığını burada görebilirsin.',
-          style: TextStyle(color: Colors.white.withValues(alpha: .58)),
+          style: TextStyle(color: AppColors.inkSecondary(context)),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 18),
         if (_history.isEmpty)
           _emptyState(
             Icons.history_rounded,
@@ -798,54 +1976,98 @@ class _HomePageState extends State<HomePage> {
         else
           ..._history.map((entry) {
             final profile = _getMemberProfile(entry.member);
-            return Container(
-              margin: const EdgeInsets.only(bottom: 11),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1F2C),
-                borderRadius: BorderRadius.circular(17),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: profile.color,
-                    child: Text(
-                      profile.avatarText,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
+            final ratingText = entry.rating != null ? ' • ${entry.rating}★' : '';
+            return Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: profile.color,
+                      child: Text(
+                        profile.avatarText,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          entry.task,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${entry.member} tamamladı',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white.withValues(alpha: .65),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entry.task,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink(context),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          _timeLabel(entry.time),
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: Colors.white.withValues(alpha: .42),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${entry.member} tamamladı · ${entry.effortPoints} efor$ratingText',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.inkSecondary(context),
+                            ),
                           ),
-                        ),
-                      ],
+                          if (entry.tags.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: entry.tags
+                                  .map(
+                                    (tag) => Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primarySurface(
+                                          context,
+                                        ),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        tag,
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ],
+                          if (entry.note.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '"${entry.note}"',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontStyle: FontStyle.italic,
+                                color: AppColors.inkSecondary(context),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 2),
+                          Text(
+                            _timeLabel(entry.time),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.inkMuted(context),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           }),
@@ -855,114 +2077,186 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildTeamPage() {
     return ListView(
-      key: const ValueKey('team'),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Ekibimiz',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
-            ),
             Text(
-              '${_members.length} Üye',
-              style: TextStyle(color: Colors.white.withValues(alpha: .58)),
+              'Ekibimiz',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink(context),
+              ),
             ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Kişilerin üzerine tıklayarak profillerini görüntüleyebilirsiniz.',
-          style: TextStyle(color: Colors.white.withValues(alpha: .58)),
-        ),
-        const SizedBox(height: 20),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1A1F2C),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            children: [
-              for (int i = 0; i < _members.length; i++) ...[
-                InkWell(
-                  onTap: () => _showProfileBottomSheet(_members[i]),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 23,
-                          backgroundColor: _members[i].color,
-                          child: Text(
-                            _members[i].avatarText,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 18,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 13),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _members[i].name,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _members[i].role,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.white.withValues(alpha: .55),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF8B7CFF)
-                                .withValues(alpha: .15),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '${_history.where((h) => h.member == _members[i].name).length} Görev',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFFB7ADFF),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Colors.white38,
-                        ),
-                      ],
+            Row(
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _showAddMemberDialog,
+                  icon: const Icon(Icons.person_add_alt_1, size: 17),
+                  label: const Text('Kişi Ekle'),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySurface(context),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${_members.length} Üye',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
                     ),
                   ),
                 ),
-                if (i != _members.length - 1)
-                  Divider(
-                    height: 22,
-                    color: Colors.white.withValues(alpha: .07),
-                  ),
               ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Herkesin kendi hesabına ait benzersiz bir ID\'si vardır. Kişiyi eklemek için ID\'sini yazıp bulabilirsin.',
+          style: TextStyle(color: AppColors.inkSecondary(context)),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.primarySurface(context),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.primary.withValues(alpha: .25),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.badge_outlined, color: AppColors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Senin Kullanıcı ID\'n: $_myUserCode',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink(context),
+                      ),
+                    ),
+                    Text(
+                      'Arkadaşına bu ID\'yi vererek seni ekibine eklemesini sağlayabilirsin.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.inkSecondary(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: _myUserCode));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Kullanıcı ID kopyalandı: $_myUserCode'),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded, size: 16),
+                label: const Text('Kopyala'),
+              ),
             ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                for (int i = 0; i < _members.length; i++) ...[
+                  InkWell(
+                    onTap: () => _showProfileBottomSheet(_members[i]),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 22,
+                            backgroundColor: _members[i].color,
+                            child: Text(
+                              _members[i].avatarText,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 17,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 13),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _members[i].name,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.ink(context),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${_members[i].role} · ID: ${_members[i].memberId}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.inkSecondary(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySurface(context),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${_history.where((h) => h.member == _members[i].name).length} Görev',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.inkMuted(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (i != _members.length - 1) const Divider(height: 20),
+                ],
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 15),
@@ -976,27 +2270,31 @@ class _HomePageState extends State<HomePage> {
     final myCompletedCount = _history
         .where((h) => h.member == activeProfile.name)
         .length;
-    final myWaitingCount = _tasks
+    final myWaitingTasks = _tasks
         .where((t) => t.currentMember == activeProfile.name)
-        .length;
+        .toList();
+    final myWaitingCount = myWaitingTasks.length;
     final myRecentHistory = _history
         .where((h) => h.member == activeProfile.name)
         .toList();
 
     return ListView(
-      key: const ValueKey('profile'),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
+            Text(
               'Profilim',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink(context),
+              ),
             ),
             PopupMenuButton<String>(
               initialValue: activeProfile.name,
-              onSelected: (name) => setState(() => _activeProfileName = name),
+              onSelected: _ctrl.setActiveProfile,
               icon: const Icon(Icons.switch_account_rounded),
               tooltip: 'Profili Değiştir',
               itemBuilder: (context) => _members
@@ -1026,75 +2324,148 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1A1F2C),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withValues(alpha: .06)),
-          ),
-          child: Column(
-            children: [
-              CircleAvatar(
-                radius: 42,
-                backgroundColor: activeProfile.color,
-                child: Text(
-                  activeProfile.avatarText,
-                  style: const TextStyle(
-                    fontSize: 36,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
+        const SizedBox(height: 14),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                CircleAvatar(
+                  radius: 40,
+                  backgroundColor: activeProfile.color,
+                  child: Text(
+                    activeProfile.avatarText,
+                    style: const TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                activeProfile.name,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: activeProfile.color.withValues(alpha: .2),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  activeProfile.role,
+                const SizedBox(height: 12),
+                Text(
+                  activeProfile.name,
                   style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.white.withValues(alpha: .9),
-                    fontWeight: FontWeight.w600,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink(context),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                activeProfile.bio,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.white.withValues(alpha: .75),
-                  fontStyle: FontStyle.italic,
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: activeProfile.color.withValues(alpha: .14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        activeProfile.role,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: activeProfile.color,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () {
+                        final idToCopy = activeProfile.name == _primaryUserName
+                            ? _myUserCode
+                            : activeProfile.memberId;
+                        Clipboard.setData(ClipboardData(text: idToCopy));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Kullanıcı ID kopyalandı: $idToCopy'),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySurface(context),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.badge_outlined,
+                              size: 14,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'ID: ${activeProfile.name == _primaryUserName ? _myUserCode : activeProfile.memberId}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.copy_rounded,
+                              size: 13,
+                              color: AppColors.primary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 18),
-              OutlinedButton.icon(
-                onPressed: () => _editMemberProfile(activeProfile),
-                icon: const Icon(Icons.edit_note_rounded, size: 20),
-                label: const Text('İsim & Biyografi Düzenle'),
-              ),
-            ],
+                const SizedBox(height: 10),
+                Text(
+                  activeProfile.bio,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.inkSecondary(context),
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _editMemberProfile(activeProfile),
+                      icon: const Icon(Icons.edit_note_rounded, size: 20),
+                      label: const Text('Profili Düzenle'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: toggleAppThemeMode,
+                      icon: Icon(
+                        isDarkMode(context)
+                            ? Icons.light_mode_rounded
+                            : Icons.dark_mode_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        isDarkMode(context) ? 'Aydınlık Mod' : 'Koyu Mod',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
         Row(
           children: [
             Expanded(
@@ -1102,7 +2473,11 @@ class _HomePageState extends State<HomePage> {
                 '$myCompletedCount',
                 'Tamamlanan Görev',
                 Icons.emoji_events_rounded,
-                const Color(0xFFFFB800),
+                AppColors.warning,
+                onTap: () => _showDemoHistorySheet(
+                  title: '${activeProfile.name} · Tamamlanan Görevler',
+                  entries: myRecentHistory,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -1111,7 +2486,8 @@ class _HomePageState extends State<HomePage> {
                 '${_members.length}',
                 'Ekip Üyesi Sayısı',
                 Icons.groups_rounded,
-                const Color(0xFF70D6B0),
+                AppColors.secondary,
+                onTap: _showDemoMembersSheet,
               ),
             ),
           ],
@@ -1124,7 +2500,12 @@ class _HomePageState extends State<HomePage> {
                 '$myWaitingCount',
                 'Bekleyen Sıram',
                 Icons.access_time_filled_rounded,
-                const Color(0xFF8B7CFF),
+                AppColors.primary,
+                onTap: () => _showDemoTasksSheet(
+                  title: '${activeProfile.name} · Bekleyen Sıradaki Görevler',
+                  tasks: myWaitingTasks,
+                  emptyText: 'Şu anda sıran gelen bir görev yok.',
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -1133,15 +2514,24 @@ class _HomePageState extends State<HomePage> {
                 '${_tasks.length}',
                 'Toplam Aktif Görev',
                 Icons.task_alt_rounded,
-                const Color(0xFFB7ADFF),
+                const Color(0xFF0EA5E9),
+                onTap: () => _showDemoTasksSheet(
+                  title: 'Tüm Aktif Görevler (${_tasks.length})',
+                  tasks: _tasks,
+                  emptyText: 'Henüz aktif görev yok.',
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 22),
-        const Text(
+        const SizedBox(height: 20),
+        Text(
           'Son Etkinliklerim',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: AppColors.ink(context),
+          ),
         ),
         const SizedBox(height: 10),
         if (myRecentHistory.isEmpty)
@@ -1152,38 +2542,39 @@ class _HomePageState extends State<HomePage> {
           )
         else
           ...myRecentHistory.map(
-            (h) => Container(
+            (h) => Card(
               margin: const EdgeInsets.only(bottom: 9),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1F2C),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        color: Color(0xFF70D6B0),
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        h.task,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    _timeLabel(h.time),
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.white.withValues(alpha: .45),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.secondary,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          h.task,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink(context),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                    Text(
+                      _timeLabel(h.time),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.inkMuted(context),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1195,80 +2586,91 @@ class _HomePageState extends State<HomePage> {
     String value,
     String label,
     IconData icon,
-    Color color,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1F2C),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: .04)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
+    Color color, {
+    VoidCallback? onTap,
+  }) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: Colors.white.withValues(alpha: .6),
-                  ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      value,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: AppColors.inkSecondary(context),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              if (onTap != null)
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: AppColors.inkMuted(context),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
   Widget _emptyState(IconData icon, String title, String subtitle) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 38),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1F2C),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, size: 42, color: const Color(0xFF8B7CFF)),
-          const SizedBox(height: 13),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: .55),
-              fontSize: 12,
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 34),
+        child: Column(
+          children: [
+            Icon(icon, size: 42, color: AppColors.primary),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink(context),
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.inkSecondary(context),
+                fontSize: 12.5,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1281,6 +2683,9 @@ class _MemberProfileSheet extends StatelessWidget {
     required this.activeTurnCount,
     required this.totalTeamMembers,
     required this.memberHistory,
+    required this.waitingTasks,
+    required this.onTapCompleted,
+    required this.onTapWaiting,
     required this.onEdit,
     required this.onDelete,
     required this.timeLabel,
@@ -1291,6 +2696,9 @@ class _MemberProfileSheet extends StatelessWidget {
   final int activeTurnCount;
   final int totalTeamMembers;
   final List<HistoryEntry> memberHistory;
+  final List<Task> waitingTasks;
+  final VoidCallback onTapCompleted;
+  final VoidCallback onTapWaiting;
   final VoidCallback onEdit;
   final VoidCallback? onDelete;
   final String Function(DateTime) timeLabel;
@@ -1298,9 +2706,9 @@ class _MemberProfileSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF161B26),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        color: AppColors.card(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: EdgeInsets.fromLTRB(
         24,
@@ -1315,7 +2723,7 @@ class _MemberProfileSheet extends StatelessWidget {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: .2),
+              color: AppColors.stroke(context),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -1335,23 +2743,55 @@ class _MemberProfileSheet extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             member.name,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink(context),
+            ),
           ),
-          const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: member.color.withValues(alpha: .2),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              member.role,
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.white.withValues(alpha: .9),
-                fontWeight: FontWeight.w600,
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: member.color.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  member.role,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: member.color,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySurface(context),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'ID: ${member.memberId}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Text(
@@ -1359,7 +2799,7 @@ class _MemberProfileSheet extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
-              color: Colors.white.withValues(alpha: .7),
+              color: AppColors.inkSecondary(context),
               fontStyle: FontStyle.italic,
             ),
           ),
@@ -1371,7 +2811,11 @@ class _MemberProfileSheet extends StatelessWidget {
                   '$completedCount',
                   'Tamamlanan',
                   Icons.emoji_events_rounded,
-                  const Color(0xFFFFB800),
+                  AppColors.warning,
+                  onTap: () {
+                    Navigator.pop(context);
+                    onTapCompleted();
+                  },
                 ),
               ),
               const SizedBox(width: 10),
@@ -1380,7 +2824,7 @@ class _MemberProfileSheet extends StatelessWidget {
                   '$totalTeamMembers',
                   'Ekip Üyesi',
                   Icons.groups_rounded,
-                  const Color(0xFF70D6B0),
+                  AppColors.secondary,
                 ),
               ),
               const SizedBox(width: 10),
@@ -1389,7 +2833,11 @@ class _MemberProfileSheet extends StatelessWidget {
                   '$activeTurnCount',
                   'Bekleyen Sıra',
                   Icons.access_time_filled_rounded,
-                  const Color(0xFF8B7CFF),
+                  AppColors.primary,
+                  onTap: () {
+                    Navigator.pop(context);
+                    onTapWaiting();
+                  },
                 ),
               ),
             ],
@@ -1410,10 +2858,10 @@ class _MemberProfileSheet extends StatelessWidget {
                   onPressed: onDelete,
                   icon: const Icon(
                     Icons.delete_outline_rounded,
-                    color: Colors.redAccent,
+                    color: AppColors.danger,
                   ),
                   style: IconButton.styleFrom(
-                    backgroundColor: Colors.redAccent.withValues(alpha: .12),
+                    backgroundColor: AppColors.dangerSoft,
                   ),
                 ),
               ],
@@ -1427,7 +2875,8 @@ class _MemberProfileSheet extends StatelessWidget {
                 'Son Etkinlikler (${memberHistory.length})',
                 style: const TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
                 ),
               ),
             ),
@@ -1443,7 +2892,7 @@ class _MemberProfileSheet extends StatelessWidget {
                     margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1E2433),
+                      color: AppColors.surfaceMuted,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
@@ -1451,13 +2900,16 @@ class _MemberProfileSheet extends StatelessWidget {
                       children: [
                         Text(
                           h.task,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
                         Text(
                           timeLabel(h.time),
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 11,
-                            color: Colors.white.withValues(alpha: .45),
+                            color: AppColors.textMuted,
                           ),
                         ),
                       ],
@@ -1476,145 +2928,355 @@ class _MemberProfileSheet extends StatelessWidget {
     String value,
     String label,
     IconData icon,
-    Color iconColor,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E2433),
+    Color iconColor, {
+    VoidCallback? onTap,
+  }) {
+    return Builder(
+      builder: (context) => Material(
+        color: AppColors.muted(context),
         borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: iconColor, size: 24),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 10,
-              color: Colors.white.withValues(alpha: .6),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                Icon(icon, color: iconColor, size: 24),
+                const SizedBox(height: 6),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink(context),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: AppColors.inkSecondary(context),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _AddMemberDialog extends StatefulWidget {
-  const _AddMemberDialog({required this.existingNames});
+class AddMemberByIdDialog extends StatefulWidget {
+  const AddMemberByIdDialog({
+    super.key,
+    required this.existingNames,
+    required this.onLookupUser,
+    this.existingMemberIds = const <String>{},
+    this.existingUids = const <String>{},
+    this.currentUid,
+  });
 
   final List<String> existingNames;
+  final Set<String> existingMemberIds;
+  final Set<String> existingUids;
+  final String? currentUid;
+  final Future<UserDirectoryEntry?> Function(String query) onLookupUser;
 
   @override
-  State<_AddMemberDialog> createState() => _AddMemberDialogState();
+  State<AddMemberByIdDialog> createState() => _AddMemberByIdDialogState();
 }
 
-class _AddMemberDialogState extends State<_AddMemberDialog> {
-  late final TextEditingController _nameController;
-  late final TextEditingController _bioController;
+class _AddMemberByIdDialogState extends State<AddMemberByIdDialog> {
+  late final TextEditingController _queryController;
+  UserDirectoryEntry? _foundUser;
+  String? _errorText;
+  bool _searching = false;
   Color _selectedColor = profileColors.first;
   String _selectedRole = 'Üye';
 
-  final List<String> _roles = ['Ev Sahibi', 'Üye', 'Misafir'];
+  final List<String> _roles = [
+    'Proje Lideri',
+    'Geliştirici',
+    'Tasarımcı',
+    'Ev Sahibi',
+    'Üye',
+    'Misafir',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController();
-    _bioController = TextEditingController();
+    _queryController = TextEditingController();
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _bioController.dispose();
+    _queryController.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    final name = _nameController.text.trim();
-    final bio = _bioController.text.trim();
-    if (name.isNotEmpty && !widget.existingNames.contains(name)) {
-      Navigator.pop(
-        context,
-        MemberProfile(
-          name: name,
-          bio: bio.isNotEmpty
-              ? bio
-              : 'Ev işlerinde düzenli ve sorumluluk sahibiyim.',
-          color: _selectedColor,
-          role: _selectedRole,
-        ),
-      );
+  Future<void> _lookupUser() async {
+    final query = _queryController.text.trim();
+    if (query.isEmpty) {
+      setState(() {
+        _foundUser = null;
+        _errorText = 'Lütfen eklemek istediğin kişinin ID\'sini yaz.';
+      });
+      return;
     }
+
+    setState(() {
+      _searching = true;
+      _errorText = null;
+      _foundUser = null;
+    });
+
+    try {
+      final entry = await widget.onLookupUser(query);
+      if (!mounted) return;
+      if (entry == null) {
+        setState(() {
+          _searching = false;
+          _errorText =
+              'Bu ID\'ye ait kayıtlı hesap bulunamadı. Kişinin uygulamaya giriş yapıp kendi WT-... ID\'sini sana vermiş olması gerekir.';
+        });
+        return;
+      }
+
+      if (widget.currentUid != null && entry.uid == widget.currentUid) {
+        setState(() {
+          _searching = false;
+          _errorText = 'Bu senin kendi ID\'n! Arkadaşının ID\'sini yazmalısın.';
+        });
+        return;
+      }
+
+      final normalizedCode = entry.userCode.toUpperCase();
+      final alreadyAdded =
+          widget.existingUids.contains(entry.uid) ||
+          widget.existingMemberIds.contains(normalizedCode) ||
+          widget.existingNames.contains(entry.displayName);
+
+      if (alreadyAdded) {
+        setState(() {
+          _searching = false;
+          _errorText =
+              '${entry.displayName} (${entry.userCode}) zaten ekibinde bulunuyor.';
+        });
+        return;
+      }
+
+      setState(() {
+        _searching = false;
+        _foundUser = entry;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _searching = false;
+        _errorText = 'Kişi aranırken hata oluştu: $e';
+      });
+    }
+  }
+
+  void _submit() {
+    final entry = _foundUser;
+    if (entry == null) return;
+    Navigator.pop(
+      context,
+      MemberProfile(
+        name: entry.displayName,
+        uid: entry.uid,
+        memberId: entry.userCode,
+        bio: 'Kullanıcı ID ile eklendi (${entry.userCode})',
+        color: _selectedColor,
+        role: _selectedRole,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final found = _foundUser;
     return AlertDialog(
-      title: const Text('Ekibe kişi ekle'),
+      title: const Text('ID ile Kişi Bul ve Ekle'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextField(
-              controller: _nameController,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'İsim',
-                hintText: 'Örn. Ahmet',
+            Text(
+              'Herkesin profilinde kendine özel bir WT-... ID\'si bulunur. Arkadaşının verdiği ID\'yi yazıp Bul\'a bas:',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppColors.inkSecondary(context),
               ),
             ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _bioController,
-              decoration: const InputDecoration(
-                labelText: 'Biyografi / Not',
-                hintText: 'Örn. Temizlik ve düzen konusunda titizim.',
-              ),
-            ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              initialValue: _selectedRole,
-              decoration: const InputDecoration(labelText: 'Rol / Unvan'),
-              items: _roles
-                  .map((r) => DropdownMenuItem(value: r, child: Text(r)))
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) setState(() => _selectedRole = val);
-              },
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Profil Rengi',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: profileColors.map((color) {
-                final isSelected = color == _selectedColor;
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedColor = color),
-                  child: CircleAvatar(
-                    radius: 16,
-                    backgroundColor: color,
-                    child: isSelected
-                        ? const Icon(Icons.check, size: 18, color: Colors.white)
-                        : null,
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('member-lookup-input'),
+                    controller: _queryController,
+                    autofocus: true,
+                    textCapitalization: TextCapitalization.characters,
+                    onSubmitted: (_) => _lookupUser(),
+                    onChanged: (_) {
+                      if (_foundUser != null || _errorText != null) {
+                        setState(() {
+                          _foundUser = null;
+                          _errorText = null;
+                        });
+                      }
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'Kullanıcı ID veya E-posta',
+                      hintText: 'Örn. WT-7K9P2M',
+                    ),
                   ),
-                );
-              }).toList(),
+                ),
+                const SizedBox(width: 8),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: FilledButton.tonal(
+                    key: const Key('member-lookup-button'),
+                    onPressed: _searching ? null : _lookupUser,
+                    child: _searching
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Bul'),
+                  ),
+                ),
+              ],
             ),
+            if (_errorText != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isDarkMode(context)
+                      ? AppColors.danger.withValues(alpha: .18)
+                      : AppColors.dangerSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _errorText!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+            if (found != null) ...[
+              const SizedBox(height: 14),
+              Container(
+                key: const Key('member-lookup-result'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.secondarySurface(context),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.secondary.withValues(alpha: .35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: _selectedColor,
+                      child: Text(
+                        found.displayName.isNotEmpty
+                            ? found.displayName[0].toUpperCase()
+                            : '?',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            found.displayName,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14.5,
+                              color: AppColors.ink(context),
+                            ),
+                          ),
+                          Text(
+                            found.email.isNotEmpty
+                                ? '${found.userCode} · ${found.email}'
+                                : found.userCode,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.inkSecondary(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.verified_rounded,
+                      color: AppColors.secondary,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedRole,
+                decoration: const InputDecoration(labelText: 'Ekip Rolü'),
+                items: _roles
+                    .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                    .toList(),
+                onChanged: (val) {
+                  if (val != null) setState(() => _selectedRole = val);
+                },
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Profil Rengi',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: profileColors.map((color) {
+                  final isSelected = color == _selectedColor;
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedColor = color),
+                    child: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: color,
+                      child: isSelected
+                          ? const Icon(
+                              Icons.check,
+                              size: 18,
+                              color: Colors.white,
+                            )
+                          : null,
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
           ],
         ),
       ),
@@ -1623,7 +3285,11 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Vazgeç'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Ekle')),
+        FilledButton(
+          key: const Key('member-lookup-add-button'),
+          onPressed: found == null ? null : _submit,
+          child: const Text('Ekibe Ekle'),
+        ),
       ],
     );
   }
@@ -1645,7 +3311,14 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   late Color _selectedColor;
   late String _selectedRole;
 
-  final List<String> _roles = ['Ev Sahibi', 'Üye', 'Misafir'];
+  final List<String> _roles = [
+    'Proje Lideri',
+    'Geliştirici',
+    'Tasarımcı',
+    'Ev Sahibi',
+    'Üye',
+    'Misafir',
+  ];
 
   @override
   void initState() {
@@ -1653,7 +3326,9 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     _nameController = TextEditingController(text: widget.member.name);
     _bioController = TextEditingController(text: widget.member.bio);
     _selectedColor = widget.member.color;
-    _selectedRole = widget.member.role;
+    _selectedRole = _roles.contains(widget.member.role)
+        ? widget.member.role
+        : _roles.first;
   }
 
   @override
@@ -1671,6 +3346,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
         context,
         MemberProfile(
           name: name,
+          memberId: widget.member.memberId,
           bio: bio,
           color: _selectedColor,
           role: _selectedRole,
@@ -1748,9 +3424,13 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
 }
 
 class _AddTaskDialog extends StatefulWidget {
-  const _AddTaskDialog({required this.members});
+  const _AddTaskDialog({
+    required this.members,
+    this.suggestedMember,
+  });
 
   final List<String> members;
+  final String? suggestedMember;
 
   @override
   State<_AddTaskDialog> createState() => _AddTaskDialogState();
@@ -1758,25 +3438,55 @@ class _AddTaskDialog extends StatefulWidget {
 
 class _AddTaskDialogState extends State<_AddTaskDialog> {
   late final TextEditingController _controller;
+  late final TextEditingController _noteController;
   late String _selectedMember;
+  int _effortPoints = 2;
+  bool _manualEffort = false;
+  String _category = 'Ev İşi';
+  static const List<String> _categories = [
+    'Ev İşi',
+    'Proje',
+    'Alışveriş',
+    'Genel',
+  ];
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController();
-    _selectedMember = widget.members.first;
+    _noteController = TextEditingController();
+    _selectedMember =
+        (widget.suggestedMember != null &&
+            widget.members.contains(widget.suggestedMember))
+        ? widget.suggestedMember!
+        : widget.members.first;
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _noteController.dispose();
     super.dispose();
+  }
+
+  void _onTitleChanged(String value) {
+    if (_manualEffort) return;
+    final suggested = suggestTaskEffort(value);
+    if (suggested != _effortPoints) {
+      setState(() => _effortPoints = suggested);
+    }
   }
 
   void _submit() {
     final title = _controller.text.trim();
     if (title.isNotEmpty) {
-      Navigator.pop(context, {'title': title, 'member': _selectedMember});
+      Navigator.pop(context, {
+        'title': title,
+        'member': _selectedMember,
+        'effortPoints': _effortPoints,
+        'category': _category,
+        'note': _noteController.text.trim(),
+      });
     }
   }
 
@@ -1784,32 +3494,80 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Yeni görev oluştur'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Görev adı',
-              hintText: 'Örn. Market alışverişi',
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              onChanged: _onTitleChanged,
+              decoration: const InputDecoration(
+                labelText: 'Görev adı',
+                hintText: 'Örn. Mutfak temizliği veya PR inceleme',
+              ),
+              onSubmitted: (_) => _submit(),
             ),
-            onSubmitted: (_) => _submit(),
-          ),
-          const SizedBox(height: 18),
-          DropdownButtonFormField<String>(
-            initialValue: _selectedMember,
-            decoration: const InputDecoration(labelText: 'İlk sıra kimde?'),
-            items: widget.members
-                .map((m) => DropdownMenuItem(value: m, child: Text(m)))
-                .toList(),
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => _selectedMember = value);
-              }
-            },
-          ),
-        ],
+            const SizedBox(height: 14),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedMember,
+              decoration: InputDecoration(
+                labelText: 'İlk sıra kimde?',
+                helperText: widget.suggestedMember != null
+                    ? 'Önerilen (en hafif yük): ${widget.suggestedMember}'
+                    : null,
+              ),
+              items: widget.members
+                  .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() => _selectedMember = value);
+                }
+              },
+            ),
+            const SizedBox(height: 14),
+            DropdownButtonFormField<String>(
+              initialValue: _category,
+              decoration: const InputDecoration(labelText: 'Kategori'),
+              items: _categories
+                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) setState(() => _category = value);
+              },
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Otomatik Zorluk: ${effortDifficultyLabel(_effortPoints)} ($_effortPoints efor)',
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 1, label: Text('1')),
+                ButtonSegment(value: 2, label: Text('2')),
+                ButtonSegment(value: 3, label: Text('3')),
+                ButtonSegment(value: 4, label: Text('4')),
+                ButtonSegment(value: 5, label: Text('5')),
+              ],
+              selected: {_effortPoints},
+              onSelectionChanged: (s) => setState(() {
+                _manualEffort = true;
+                _effortPoints = s.first;
+              }),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _noteController,
+              decoration: const InputDecoration(
+                labelText: 'Not (isteğe bağlı)',
+                hintText: 'Örn. Pazar akşamına kadar',
+              ),
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -1821,3 +3579,4 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
     );
   }
 }
+

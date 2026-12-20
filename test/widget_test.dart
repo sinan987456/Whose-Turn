@@ -1,7 +1,12 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sira_kimde/app_theme.dart';
 import 'package:sira_kimde/authentication.dart';
+import 'package:sira_kimde/group_service.dart';
+import 'package:sira_kimde/main.dart';
+import 'package:sira_kimde/state/app_controller.dart';
+import 'package:sira_kimde/superapp_widgets.dart';
 
 void main() {
   testWidgets('registration submits validated email and password', (
@@ -29,11 +34,66 @@ void main() {
       ' user@example.com ',
     );
     await tester.enterText(find.byKey(const Key('auth-password')), 'secure123');
+    await tester.ensureVisible(find.byKey(const Key('auth-submit')));
+    await tester.tap(find.byKey(const Key('auth-submit')));
+    await tester.pumpAndSettle();
+
+    expect(submittedEmail, isNull);
+    expect(
+      find.text('Kayıt olmak için KVKK onayını işaretlemelisiniz.'),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('auth-kvkk-checkbox')));
+    await tester.tap(find.byKey(const Key('auth-kvkk-checkbox')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('auth-submit')));
     await tester.tap(find.byKey(const Key('auth-submit')));
     await tester.pumpAndSettle();
 
     expect(submittedEmail, 'user@example.com');
     expect(submittedPassword, 'secure123');
+  });
+
+  testWidgets('registration with display name passes trimmed name', (
+    WidgetTester tester,
+  ) async {
+    String? submittedName;
+    String? submittedEmail;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthPage(
+          onSignIn: (_, _) async {},
+          onRegister: (_, _) async {},
+          onRegisterWithName: (displayName, email, password) async {
+            submittedName = displayName;
+            submittedEmail = email;
+          },
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('auth-mode-toggle')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('auth-display-name')),
+      '  Emre  ',
+    );
+    await tester.enterText(
+      find.byKey(const Key('auth-email')),
+      'emre@example.com',
+    );
+    await tester.enterText(find.byKey(const Key('auth-password')), 'secure123');
+    await tester.ensureVisible(find.byKey(const Key('auth-kvkk-checkbox')));
+    await tester.tap(find.byKey(const Key('auth-kvkk-checkbox')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('auth-submit')));
+    await tester.tap(find.byKey(const Key('auth-submit')));
+    await tester.pumpAndSettle();
+
+    expect(submittedName, 'Emre');
+    expect(submittedEmail, 'emre@example.com');
   });
 
   testWidgets('invalid credentials are not submitted', (
@@ -83,5 +143,324 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('E-posta veya şifre hatalı.'), findsOneWidget);
+  });
+
+  testWidgets('superapp header, grid and bottom nav trigger callbacks', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final searchCtrl = TextEditingController();
+    addTearDown(searchCtrl.dispose);
+    var centerTapped = false;
+    var selectedTab = 0;
+    var searched = '';
+    var actionTapped = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: Column(
+            children: [
+              SuperAppHeader(
+                searchController: searchCtrl,
+                searchHint: 'Ara...',
+                onSearchChanged: (v) => searched = v,
+                modeLabel: 'Demo',
+                avatarText: 'E',
+                onAvatarTap: () {},
+                onSignOut: () {},
+                onInfo: () {},
+              ),
+              Expanded(
+                child: ListView(
+                  children: [
+                    SuperAppPromoCarousel(
+                      slides: [
+                        SuperAppPromoSlide(
+                          badge: 'CANLI',
+                          title: 'İlk Kart',
+                          subtitle: 'Açıklama',
+                          ctaLabel: 'Git',
+                          icon: Icons.bolt,
+                          gradient: AppColors.magentaGradient,
+                          onTap: () {},
+                        ),
+                      ],
+                    ),
+                    SuperAppQuickGrid(
+                      title: 'Hayatı Kolaylaştıranlar',
+                      actions: [
+                        SuperAppQuickAction(
+                          label: 'Görev Ekle',
+                          icon: Icons.add_task_rounded,
+                          color: AppColors.magenta,
+                          onTap: () => actionTapped = true,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          bottomNavigationBar: SuperAppBottomNav(
+            currentTab: selectedTab,
+            thirdTabLabel: 'Profil',
+            thirdTabIcon: Icons.person_rounded,
+            onSelectTab: (t) => selectedTab = t,
+            onCenterAction: () => centerTapped = true,
+          ),
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField), 'bulaşık');
+    await tester.pump();
+    await tester.tap(find.text('Görev Ekle'));
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.tap(find.text('Ekip'));
+    await tester.pumpAndSettle();
+
+    expect(searched, 'bulaşık');
+    expect(actionTapped, isTrue);
+    expect(centerTapped, isTrue);
+    expect(selectedTab, 2);
+
+    // Search clear button clears text and triggers callback
+    await tester.tap(find.byKey(const Key('superapp-search-clear')));
+    await tester.pump();
+    expect(searched, '');
+  });
+
+  testWidgets('theme toggle switches between light and dark mode', (
+    WidgetTester tester,
+  ) async {
+    appThemeMode.value = ThemeMode.light;
+    addTearDown(() => appThemeMode.value = ThemeMode.light);
+
+    final searchCtrl = TextEditingController();
+    addTearDown(searchCtrl.dispose);
+
+    await tester.pumpWidget(
+      ValueListenableBuilder<ThemeMode>(
+        valueListenable: appThemeMode,
+        builder: (context, mode, _) => MaterialApp(
+          theme: buildAppTheme(),
+          darkTheme: buildDarkAppTheme(),
+          themeMode: mode,
+          home: Scaffold(
+            body: Column(
+              children: [
+                SuperAppHeader(
+                  searchController: searchCtrl,
+                  searchHint: 'Ara...',
+                  onSearchChanged: (_) {},
+                  modeLabel: 'Demo',
+                  avatarText: 'E',
+                  onAvatarTap: () {},
+                  onSignOut: () {},
+                  onInfo: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(appThemeMode.value, ThemeMode.light);
+    await tester.tap(find.byKey(const Key('theme-toggle-button')));
+    await tester.pumpAndSettle();
+    expect(appThemeMode.value, ThemeMode.dark);
+  });
+
+  test('generateUserCode returns deterministic WT-XXXXXX id per uid', () {
+    final code1 = GroupService.generateUserCode('uid_emre_123');
+    final code2 = GroupService.generateUserCode('uid_emre_123');
+    final code3 = GroupService.generateUserCode('uid_sinan_456');
+
+    expect(code1, startsWith('WT-'));
+    expect(code1.length, 9);
+    expect(code1, code2);
+    expect(code1, isNot(code3));
+  });
+
+  test('AppController manages tabs, members, tasks, and model round-trips', () {
+    final controller = AppController(enableFirebaseSync: false);
+    addTearDown(controller.dispose);
+
+    expect(controller.authReady, isTrue);
+    expect(controller.isSignedIn, isFalse);
+    expect(controller.currentTab, AppTab.tasks);
+
+    controller.setTab(AppTab.groups);
+    expect(controller.tabIndex, 4);
+
+    controller.addMember(
+      MemberProfile(
+        name: 'Ayşe',
+        memberId: 'WT-AYSE01',
+        color: profileColors.first,
+      ),
+    );
+    expect(controller.memberNames, contains('Ayşe'));
+
+    final initialTasks = controller.tasks.length;
+    controller.addTask(title: 'Çöpü çıkar', firstMember: 'Ayşe');
+    expect(controller.tasks.length, initialTasks + 1);
+    final added = controller.tasks.last;
+    expect(added.currentMember, 'Ayşe');
+
+    controller.completeTask(added, effortPoints: 2, rating: 5);
+    expect(controller.totalCompleted, 1);
+    expect(controller.history.first.task, 'Çöpü çıkar');
+    expect(controller.history.first.rating, 5);
+
+    final serializedTask = Task.fromMap('t1', added.toMap());
+    expect(serializedTask.title, added.title);
+    expect(serializedTask.turn, added.turn);
+
+    final serializedHistory = HistoryEntry.fromMap(
+      controller.history.first.toMap(),
+    );
+    expect(serializedHistory.member, 'Ayşe');
+    expect(serializedHistory.effortPoints, 2);
+  });
+
+  testWidgets('SiraKimdeApp renders AuthPage via AppRouterDelegate when signed out', (
+    WidgetTester tester,
+  ) async {
+    final controller = AppController(enableFirebaseSync: false);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(SiraKimdeApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AuthPage), findsOneWidget);
+    expect(find.byKey(const Key('auth-email')), findsOneWidget);
+  });
+
+  testWidgets('AddMemberByIdDialog finds a user by ID and adds them without manual ID assignment', (
+    WidgetTester tester,
+  ) async {
+    MemberProfile? addedMember;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () async {
+                  addedMember = await showDialog<MemberProfile>(
+                    context: context,
+                    builder: (_) => AddMemberByIdDialog(
+                      existingNames: const ['Emre'],
+                      existingMemberIds: const {'WT-EMRE01'},
+                      currentUid: 'uid_emre',
+                      onLookupUser: (query) async {
+                        if (query.trim().toUpperCase() == 'WT-SINAN9') {
+                          return const UserDirectoryEntry(
+                            uid: 'uid_sinan',
+                            userCode: 'WT-SINAN9',
+                            displayName: 'Sinan Yılmaz',
+                            email: 'sinan@example.com',
+                          );
+                        }
+                        return null;
+                      },
+                    ),
+                  );
+                },
+                child: const Text('Aç'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Aç'));
+    await tester.pumpAndSettle();
+
+    // Wrong ID shows not-found error and keeps add button disabled.
+    await tester.enterText(
+      find.byKey(const Key('member-lookup-input')),
+      'WT-YOK999',
+    );
+    await tester.tap(find.byKey(const Key('member-lookup-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('member-lookup-result')), findsNothing);
+    expect(find.textContaining('bulunamadı'), findsOneWidget);
+
+    // Real friend's ID finds their account and adds them with their own ID.
+    await tester.enterText(
+      find.byKey(const Key('member-lookup-input')),
+      'WT-SINAN9',
+    );
+    await tester.tap(find.byKey(const Key('member-lookup-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('member-lookup-result')), findsOneWidget);
+    expect(find.text('Sinan Yılmaz'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('member-lookup-add-button')));
+    await tester.pumpAndSettle();
+
+    expect(addedMember, isNotNull);
+    expect(addedMember!.name, 'Sinan Yılmaz');
+    expect(addedMember!.uid, 'uid_sinan');
+    expect(addedMember!.memberId, 'WT-SINAN9');
+  });
+
+  test('AppController template packs, turn transfer, and effort balancing work fairly', () {
+    final controller = AppController(enableFirebaseSync: false);
+    addTearDown(controller.dispose);
+
+    controller.addMember(
+      MemberProfile(
+        name: 'Emre',
+        memberId: 'WT-EMRE02',
+        color: profileColors.first,
+      ),
+    );
+
+    final added = controller.addTemplateTasks([
+      (title: 'Fırın temizliği', category: 'Ev İşi'),
+      (title: 'Çöpü çıkar', category: 'Ev İşi'),
+      (title: 'PR inceleme', category: 'Proje'),
+    ]);
+    expect(added, 3);
+
+    final ovenTask = controller.tasks.firstWhere(
+      (t) => t.title == 'Fırın temizliği',
+    );
+    expect(ovenTask.effortPoints, 4);
+    expect(ovenTask.category, 'Ev İşi');
+
+    controller.assignTaskTurn(ovenTask, 'Emre');
+    expect(ovenTask.currentMember, 'Emre');
+
+    controller.completeTask(
+      ovenTask,
+      effortPoints: 5,
+      rating: 5,
+      note: 'Pırıl pırıl oldu',
+      tags: const ['Tertemiz', 'Özenli'],
+    );
+    expect(controller.history.first.note, 'Pırıl pırıl oldu');
+    expect(controller.history.first.tags, contains('Tertemiz'));
+    expect(controller.memberEffortTotals()['Emre'], 5);
+
+    controller.balanceTaskTurns();
+    // Pending tasks should prioritize a teammate with lower cumulative effort than Emre.
+    expect(ovenTask.currentMember, isNot('Emre'));
   });
 }

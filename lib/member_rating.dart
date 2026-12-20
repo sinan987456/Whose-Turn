@@ -9,13 +9,15 @@ class MemberRatingSummary {
   factory MemberRatingSummary.fromProfileData(Object? profileData) {
     if (profileData is! Map) return const MemberRatingSummary.empty();
 
-    final total = profileData['ratingTotal'];
-    final count = profileData['ratingCount'];
-    if (total is! int ||
-        count is! int ||
-        count <= 0 ||
-        total < count ||
-        total > count * 5) {
+    final rawTotal = profileData['ratingTotal'];
+    final rawCount = profileData['ratingCount'];
+    if (rawTotal is! num || rawCount is! num) {
+      return const MemberRatingSummary.empty();
+    }
+
+    final total = rawTotal.toDouble();
+    final count = rawCount.toInt();
+    if (count <= 0 || total < count || total > count * 5) {
       return const MemberRatingSummary.empty();
     }
 

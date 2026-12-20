@@ -1,0 +1,659 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../group_service.dart';
+import '../models/chore_models.dart';
+import '../task_effort.dart';
+
+enum AppTab {
+  tasks(0, '/'),
+  history(1, '/history'),
+  team(2, '/team'),
+  profileOrFairness(3, '/profile'),
+  groups(4, '/groups');
+
+  const AppTab(this.tabIndex, this.routePath);
+
+  final int tabIndex;
+  final String routePath;
+
+  static AppTab fromIndex(int index) {
+    for (final tab in values) {
+      if (tab.tabIndex == index) return tab;
+    }
+    return AppTab.tasks;
+  }
+
+  static AppTab fromPath(String path) {
+    switch (path) {
+      case '/history':
+        return AppTab.history;
+      case '/team':
+        return AppTab.team;
+      case '/profile':
+      case '/fairness':
+        return AppTab.profileOrFairness;
+      case '/groups':
+        return AppTab.groups;
+      default:
+        return AppTab.tasks;
+    }
+  }
+}
+
+String resolveUserDisplayName(User? user) {
+  if (user == null) return 'Sen';
+  final dn = user.displayName?.trim() ?? '';
+  if (dn.isNotEmpty) return dn;
+  final emailLocal = (user.email ?? '').split('@').first.trim();
+  if (emailLocal.isEmpty) return 'Sen';
+  final clean = emailLocal.replaceAll(RegExp(r'[._-]+'), ' ').trim();
+  if (clean.isEmpty) return 'Sen';
+  return clean
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
+      .join(' ');
+}
+
+/// Central ChangeNotifier state controller managing authentication session,
+/// active tab/group routing state, search query, and Firestore-backed personal
+/// workspace state so state is decoupled from Widgets.
+class AppController extends ChangeNotifier {
+  AppController({
+    this.enableFirebaseSync = true,
+    GroupService? groupService,
+    FirebaseFirestore? firestore,
+  }) : _groupServiceOverride = groupService,
+       _firestoreOverride = firestore {
+    _seedDefaultPersonalState(null);
+    if (enableFirebaseSync) {
+      _bindAuth();
+    } else {
+      _authReady = true;
+    }
+  }
+
+  final bool enableFirebaseSync;
+  final GroupService? _groupServiceOverride;
+  final FirebaseFirestore? _firestoreOverride;
+
+  GroupService? _lazyGroupService;
+  GroupService get groupService => _lazyGroupService ??=
+      _groupServiceOverride ?? GroupService(firestore: _firestoreOverride);
+
+  FirebaseFirestore get _db =>
+      _firestoreOverride ?? FirebaseFirestore.instance;
+
+  StreamSubscription<User?>? _authSub;
+  StreamSubscription<dynamic>? _userGroupsSub;
+
+  User? _user;
+  bool _authReady = false;
+  Object? _authError;
+  AppTab _currentTab = AppTab.tasks;
+  String? _activeGroupId;
+  bool _userExplicitlyPickedDemo = false;
+  String _searchQuery = '';
+  String _primaryUserName = 'Sen';
+  String _activeProfileName = 'Sen';
+  List<MemberProfile> _members = <MemberProfile>[];
+  List<Task> _tasks = <Task>[];
+  List<HistoryEntry> _history = <HistoryEntry>[];
+
+  User? get user => _user;
+  bool get isSignedIn => _user != null;
+  bool get authReady => _authReady;
+  Object? get authError => _authError;
+  AppTab get currentTab => _currentTab;
+  int get tabIndex => _currentTab.tabIndex;
+  String? get activeGroupId => _activeGroupId;
+  bool get isGroupMode => _activeGroupId != null;
+  String get searchQuery => _searchQuery;
+  String get primaryUserName => _primaryUserName;
+  String get activeProfileName => _activeProfileName;
+  String get myUserCode =>
+      _user != null ? GroupService.generateUserCode(_user!.uid) : 'WT-DEMO01';
+
+  List<MemberProfile> get members => List.unmodifiable(_members);
+  List<String> get memberNames => _members.map((m) => m.name).toList();
+  List<Task> get tasks => List.unmodifiable(_tasks);
+  List<HistoryEntry> get history => List.unmodifiable(_history);
+  int get totalCompleted => _history.length;
+
+  MemberProfile get activeProfile => getMemberProfile(_activeProfileName);
+
+  MemberProfile getMemberProfile(String name) {
+    return _members.firstWhere(
+      (m) => m.name == name,
+      orElse: () => _members.isNotEmpty
+          ? _members.first
+          : MemberProfile(name: name, color: const Color(0xFF8B7CFF)),
+    );
+  }
+
+  void _bindAuth() {
+    _authSub?.cancel();
+    _authSub = FirebaseAuth.instance.userChanges().listen(
+      (nextUser) {
+        _authReady = true;
+        _authError = null;
+        _onAuthUserChanged(nextUser);
+      },
+      onError: (Object err) {
+        _authReady = true;
+        _authError = err;
+        notifyListeners();
+      },
+    );
+  }
+
+  void _onAuthUserChanged(User? nextUser) {
+    final prevUid = _user?.uid;
+    _user = nextUser;
+    if (nextUser == null) {
+      _userGroupsSub?.cancel();
+      _activeGroupId = null;
+      _userExplicitlyPickedDemo = false;
+      _searchQuery = '';
+      _currentTab = AppTab.tasks;
+      _seedDefaultPersonalState(null);
+      notifyListeners();
+      return;
+    }
+
+    if (prevUid != nextUser.uid) {
+      _activeGroupId = null;
+      _userExplicitlyPickedDemo = false;
+      _searchQuery = '';
+      _currentTab = AppTab.tasks;
+      _seedDefaultPersonalState(nextUser);
+      _bindUserGroups(nextUser.uid);
+      _loadOrInitializePersonalFirestore(nextUser);
+      groupService.ensureUserDirectoryProfile(nextUser).catchError((_) => '');
+    } else {
+      final latestName = resolveUserDisplayName(nextUser);
+      if (latestName != _primaryUserName) {
+        final oldName = _primaryUserName;
+        _primaryUserName = latestName;
+        groupService.ensureUserDirectoryProfile(nextUser).catchError((_) => '');
+        final idx = _members.indexWhere((m) => m.name == oldName);
+        if (idx != -1) {
+          final cur = _members[idx];
+          updateMember(
+            oldName,
+            MemberProfile(
+              name: latestName,
+              uid: cur.uid,
+              memberId: cur.memberId,
+              color: cur.color,
+              role: cur.role,
+              bio: cur.bio,
+              joinedAt: cur.joinedAt,
+            ),
+          );
+          return;
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  void _seedDefaultPersonalState(User? user) {
+    _primaryUserName = resolveUserDisplayName(user);
+    _activeProfileName = _primaryUserName;
+    final code = user != null
+        ? GroupService.generateUserCode(user.uid)
+        : 'WT-DEMO01';
+    _members = [
+      MemberProfile(
+        name: _primaryUserName,
+        uid: user?.uid,
+        memberId: code,
+        color: const Color(0xFF5146A8),
+        role: 'Proje Lideri',
+        bio: 'Görevleri ve ekip sıralamasını düzenli takip ederim.',
+        joinedAt: DateTime.now().subtract(const Duration(days: 7)),
+      ),
+      MemberProfile(
+        name: 'Örnek Üye',
+        memberId: 'WT-ORNK02',
+        color: const Color(0xFF236B62),
+        role: 'Üye',
+        bio: 'Ortak işlerde sıramı aksatmam.',
+        joinedAt: DateTime.now().subtract(const Duration(days: 3)),
+      ),
+    ];
+    final names = _members.map((m) => m.name).toList();
+    _tasks = [
+      Task(title: 'Bulaşıkları yıka', members: [...names]),
+      Task(
+        title: 'Haftalık planlama & kontrol',
+        members: names.reversed.toList(),
+        turn: 1,
+      ),
+      Task(title: 'Ortak alanı düzenle', members: [...names]),
+    ];
+    _history = [];
+  }
+
+  void _bindUserGroups(String uid) {
+    _userGroupsSub?.cancel();
+    _userGroupsSub = groupService.watchUserGroups(uid).listen((snap) {
+      final docs = (snap as QuerySnapshot).docs;
+      final groupIds = docs.map((d) => d.id).toSet();
+      if (_activeGroupId != null && !groupIds.contains(_activeGroupId)) {
+        _activeGroupId = docs.isNotEmpty ? docs.first.id : null;
+        notifyListeners();
+        return;
+      }
+      if (!_userExplicitlyPickedDemo &&
+          _activeGroupId == null &&
+          docs.isNotEmpty) {
+        _activeGroupId = docs.first.id;
+        notifyListeners();
+      }
+    }, onError: (_) {});
+  }
+
+  DocumentReference<Map<String, dynamic>>? _personalDocRef(User? user) {
+    if (!enableFirebaseSync || user == null) return null;
+    return _db
+        .collection('users')
+        .doc(user.uid)
+        .collection('personal_workspace')
+        .doc('state');
+  }
+
+  Future<void> _loadOrInitializePersonalFirestore(User user) async {
+    final docRef = _personalDocRef(user);
+    if (docRef == null) return;
+    try {
+      final snap = await docRef.get();
+      if (!snap.exists || snap.data() == null) {
+        await _persistPersonalFirestore();
+        return;
+      }
+      final data = snap.data()!;
+      final rawMembers = data['members'];
+      if (rawMembers is List && rawMembers.isNotEmpty) {
+        _members = rawMembers
+            .whereType<Map>()
+            .map((m) => MemberProfile.fromMap(Map<String, dynamic>.from(m)))
+            .toList();
+      }
+      final rawTasks = data['tasks'];
+      if (rawTasks is List) {
+        _tasks = [
+          for (int i = 0; i < rawTasks.length; i++)
+            if (rawTasks[i] is Map)
+              Task.fromMap(
+                'personal_$i',
+                Map<String, dynamic>.from(rawTasks[i] as Map),
+              ),
+        ];
+      }
+      final rawHistory = data['history'];
+      if (rawHistory is List) {
+        _history = rawHistory
+            .whereType<Map>()
+            .map((h) => HistoryEntry.fromMap(Map<String, dynamic>.from(h)))
+            .toList();
+      }
+      if (_members.isNotEmpty &&
+          !_members.any((m) => m.name == _activeProfileName)) {
+        _activeProfileName = _members.first.name;
+      }
+      notifyListeners();
+    } catch (_) {
+      // Offline / rule fallback keeps local workspace interactive.
+    }
+  }
+
+  Future<void> _persistPersonalFirestore() async {
+    final docRef = _personalDocRef(_user);
+    if (docRef == null) return;
+    try {
+      await docRef.set({
+        'ownerUid': _user!.uid,
+        'members': _members.map((m) => m.toMap()).toList(),
+        'tasks': _tasks.map((t) => t.toMap()).toList(),
+        'history': _history.take(50).map((h) => h.toMap()).toList(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {
+      // Ignore transient offline write failures.
+    }
+  }
+
+  void setTab(AppTab tab) {
+    if (_currentTab == tab) return;
+    _currentTab = tab;
+    notifyListeners();
+  }
+
+  void setTabIndex(int index) => setTab(AppTab.fromIndex(index));
+
+  void setSearchQuery(String value) {
+    final normalized = value.trim().toLowerCase();
+    if (_searchQuery == normalized) return;
+    _searchQuery = normalized;
+    notifyListeners();
+  }
+
+  void selectGroup(String groupId) {
+    _userExplicitlyPickedDemo = false;
+    _activeGroupId = groupId;
+    _currentTab = AppTab.tasks;
+    notifyListeners();
+  }
+
+  void useDemoMode() {
+    _userExplicitlyPickedDemo = true;
+    _activeGroupId = null;
+    _currentTab = AppTab.tasks;
+    notifyListeners();
+  }
+
+  void setActiveProfile(String name) {
+    _activeProfileName = name;
+    notifyListeners();
+  }
+
+  void addTask({
+    required String title,
+    required String firstMember,
+    int? effortPoints,
+    String category = 'Genel',
+    String note = '',
+  }) {
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty || _members.isEmpty) return;
+    final order = [...memberNames];
+    order.remove(firstMember);
+    order.insert(0, firstMember);
+    final effort = (effortPoints ?? suggestTaskEffort(cleanTitle)).clamp(1, 5);
+    _tasks.add(
+      Task(
+        title: cleanTitle,
+        members: order,
+        effortPoints: effort,
+        category: category.trim().isEmpty ? 'Genel' : category.trim(),
+        note: note.trim(),
+      ),
+    );
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  /// Adds multiple preset template tasks and rotates starting turns fairly.
+  int addTemplateTasks(List<({String title, String category})> presets) {
+    if (presets.isEmpty || _members.isEmpty) return 0;
+    final existingTitles = _tasks.map((t) => t.title.toLowerCase()).toSet();
+    final names = memberNames;
+    var addedCount = 0;
+    for (final preset in presets) {
+      final clean = preset.title.trim();
+      if (clean.isEmpty || existingTitles.contains(clean.toLowerCase())) {
+        continue;
+      }
+      final offset = (_tasks.length + addedCount) % names.length;
+      final ordered = <String>[
+        ...names.skip(offset),
+        ...names.take(offset),
+      ];
+      _tasks.add(
+        Task(
+          title: clean,
+          members: ordered,
+          effortPoints: suggestTaskEffort(clean),
+          category: preset.category,
+        ),
+      );
+      existingTitles.add(clean.toLowerCase());
+      addedCount++;
+    }
+    if (addedCount > 0) {
+      notifyListeners();
+      _persistPersonalFirestore();
+    }
+    return addedCount;
+  }
+
+  String? completeTask(
+    Task task, {
+    required int effortPoints,
+    int? rating,
+    String note = '',
+    List<String> tags = const <String>[],
+  }) {
+    if (task.members.isEmpty) return null;
+    final person = task.currentMember;
+    _history.insert(
+      0,
+      HistoryEntry(
+        task.title,
+        person,
+        DateTime.now(),
+        effortPoints: effortPoints,
+        rating: rating,
+        note: note.trim(),
+        tags: List<String>.from(tags),
+      ),
+    );
+    task.turn = (task.turn + 1) % task.members.length;
+    task.completedCount++;
+    notifyListeners();
+    _persistPersonalFirestore();
+    return task.currentMember;
+  }
+
+  void skipTaskTurn(Task task) {
+    if (task.members.isEmpty) return;
+    task.turn = (task.turn + 1) % task.members.length;
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  void assignTaskTurn(Task task, String memberName) {
+    final idx = task.members.indexOf(memberName);
+    if (idx == -1) return;
+    task.turn = idx;
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  void updateTaskDetails(
+    Task task, {
+    int? effortPoints,
+    String? category,
+    String? note,
+  }) {
+    if (effortPoints != null) {
+      task.effortPoints = effortPoints.clamp(1, 5);
+    }
+    if (category != null && category.trim().isNotEmpty) {
+      task.category = category.trim();
+    }
+    if (note != null) {
+      task.note = note.trim();
+    }
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  /// Total effort points earned per member from completion history.
+  Map<String, int> memberEffortTotals() {
+    final totals = <String, int>{for (final m in _members) m.name: 0};
+    for (final h in _history) {
+      totals[h.member] = (totals[h.member] ?? 0) + h.effortPoints;
+    }
+    return totals;
+  }
+
+  /// Average peer rating per member (null when unrated).
+  Map<String, double?> memberAverageRatings() {
+    final sum = <String, int>{};
+    final count = <String, int>{};
+    for (final h in _history) {
+      if (h.rating != null) {
+        sum[h.member] = (sum[h.member] ?? 0) + h.rating!;
+        count[h.member] = (count[h.member] ?? 0) + 1;
+      }
+    }
+    return {
+      for (final m in _members)
+        m.name: count[m.name] == null ? null : sum[m.name]! / count[m.name]!,
+    };
+  }
+
+  /// Reassigns pending task turns in order of lowest cumulative effort load.
+  int balanceTaskTurns() {
+    if (_members.isEmpty || _tasks.isEmpty) return 0;
+    final runningEffort = memberEffortTotals();
+    var updated = 0;
+    final sortedTasks = [..._tasks]
+      ..sort((a, b) => b.effortPoints.compareTo(a.effortPoints));
+    for (final task in sortedTasks) {
+      if (task.members.isEmpty) continue;
+      var bestMember = task.members.first;
+      var bestLoad = runningEffort[bestMember] ?? 0;
+      for (final m in task.members) {
+        final load = runningEffort[m] ?? 0;
+        if (load < bestLoad) {
+          bestLoad = load;
+          bestMember = m;
+        }
+      }
+      final idx = task.members.indexOf(bestMember);
+      if (idx != -1 && task.turn != idx) {
+        task.turn = idx;
+        updated++;
+      }
+      runningEffort[bestMember] =
+          (runningEffort[bestMember] ?? 0) + task.effortPoints;
+    }
+    notifyListeners();
+    _persistPersonalFirestore();
+    return updated;
+  }
+
+  void deleteTask(Task task) {
+    _tasks.remove(task);
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  void addMember(MemberProfile member) {
+    final alreadyExists = _members.any(
+      (m) =>
+          m.name == member.name ||
+          m.memberId.toUpperCase() == member.memberId.toUpperCase() ||
+          (member.uid != null && m.uid == member.uid),
+    );
+    if (alreadyExists) return;
+    _members.add(member);
+    for (final task in _tasks) {
+      task.members.add(member.name);
+    }
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  Future<UserDirectoryEntry?> findUserByIdOrEmail(String query) {
+    return groupService.findUserByIdOrEmail(query);
+  }
+
+  void updateMember(String oldName, MemberProfile updated) {
+    final index = _members.indexWhere((m) => m.name == oldName);
+    if (index != -1) {
+      _members[index] = updated;
+    }
+    if (_activeProfileName == oldName) {
+      _activeProfileName = updated.name;
+    }
+    if (oldName != updated.name) {
+      for (final task in _tasks) {
+        for (int i = 0; i < task.members.length; i++) {
+          if (task.members[i] == oldName) {
+            task.members[i] = updated.name;
+          }
+        }
+      }
+      for (int i = 0; i < _history.length; i++) {
+        if (_history[i].member == oldName) {
+          _history[i] = HistoryEntry(
+            _history[i].task,
+            updated.name,
+            _history[i].time,
+            effortPoints: _history[i].effortPoints,
+            rating: _history[i].rating,
+          );
+        }
+      }
+    }
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  void removeMember(String memberName) {
+    if (_members.length <= 1) return;
+    _members.removeWhere((m) => m.name == memberName);
+    if (_activeProfileName == memberName) {
+      _activeProfileName = _members.first.name;
+    }
+    for (final task in _tasks) {
+      task.members.remove(memberName);
+      if (task.members.isNotEmpty) {
+        task.turn = task.turn % task.members.length;
+      }
+    }
+    _tasks.removeWhere((task) => task.members.isEmpty);
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  Future<void> signInWithEmail(String email, String password) async {
+    await FirebaseAuth.instance.signInWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+  }
+
+  Future<void> registerWithEmail(
+    String email,
+    String password, {
+    String? displayName,
+  }) async {
+    final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    final clean = displayName?.trim() ?? '';
+    final user = cred.user;
+    if (user != null) {
+      if (clean.isNotEmpty) {
+        await user.updateDisplayName(clean);
+        await user.reload();
+      }
+      final latestUser = FirebaseAuth.instance.currentUser ?? user;
+      await groupService
+          .ensureUserDirectoryProfile(latestUser)
+          .catchError((_) => '');
+    }
+  }
+
+  Future<void> signOut() async {
+    await FirebaseAuth.instance.signOut();
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    _userGroupsSub?.cancel();
+    super.dispose();
+  }
+}

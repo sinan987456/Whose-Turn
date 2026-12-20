@@ -4,801 +4,1216 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
-import 'authentication.dart';
+import 'app_theme.dart';
+import 'group_category.dart';
 import 'group_service.dart';
 import 'member_rating.dart';
-import 'task_effort.dart';
 
 class GroupsPage extends StatefulWidget {
-  const GroupsPage({required this.user, super.key});
+  const GroupsPage({
+    required this.user,
+    this.activeGroupId,
+    this.searchQuery = '',
+    this.onGroupSelected,
+    this.onUseDemoMode,
+    super.key,
+  });
 
   final User user;
+  final String? activeGroupId;
+  final String searchQuery;
+  final ValueChanged<String>? onGroupSelected;
+  final VoidCallback? onUseDemoMode;
 
   @override
   State<GroupsPage> createState() => _GroupsPageState();
 }
 
 class _GroupsPageState extends State<GroupsPage> {
-  final _service = GroupService();
-  String? _selectedGroupId;
-  String? _selectedGroupName;
-  GroupPreview? _pendingPreview;
-
-  void _openGroup(String groupId, String name) {
-    setState(() {
-      _selectedGroupId = groupId;
-      _selectedGroupName = name;
-    });
-  }
-
-  void _closeGroup() {
-    setState(() {
-      _selectedGroupId = null;
-      _selectedGroupName = null;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.user.displayName?.trim().isEmpty ?? true) {
-      return _GroupProfileSetupPage(user: widget.user);
-    }
-
-    final preview = _pendingPreview;
-    if (preview != null) {
-      return GroupPreviewPage(
-        service: _service,
-        preview: preview,
-        onBack: _closePreview,
-        onJoin: _joinPreview,
-      );
-    }
-
-    final groupId = _selectedGroupId;
-    if (groupId != null) {
-      return GroupWorkspacePage(
-        user: widget.user,
-        groupId: groupId,
-        groupName: _selectedGroupName ?? 'Grup',
-        onBack: _closeGroup,
-      );
-    }
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Gruplarım'),
-        actions: [
-          IconButton(
-            tooltip: 'Çıkış yap',
-            onPressed: () => _signOut(context),
-            icon: const Icon(Icons.logout_rounded),
-          ),
-        ],
-      ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: _service.watchUserGroups(widget.user.uid),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return _ErrorPanel(error: snapshot.error!);
-          }
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          final groups = snapshot.data?.docs ?? [];
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Text(
-                'Merhaba, ${widget.user.displayName ?? 'Kullanıcı'}',
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Bir grup oluştur veya davet koduyla katıl.',
-                style: TextStyle(color: Colors.white.withValues(alpha: .65)),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: _createGroup,
-                icon: const Icon(Icons.group_add_outlined),
-                label: const Text('Grup oluştur'),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _joinGroup,
-                icon: const Icon(Icons.input_rounded),
-                label: const Text('Davet koduyla katıl'),
-              ),
-              const SizedBox(height: 28),
-              const Text(
-                'Gruplar',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 10),
-              if (groups.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Text(
-                    'Henüz bir grubun yok. Yeni grup oluşturabilir veya davet kodu girebilirsin.',
-                    textAlign: TextAlign.center,
-                  ),
-                )
-              else
-                for (final group in groups)
-                  Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                        child: Icon(Icons.groups_rounded),
-                      ),
-                      title: Text(group.data()['name'] as String? ?? 'Grup'),
-                      subtitle: Text(
-                        group.data()['role'] == 'owner' ? 'Grup sahibi' : 'Üye',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => _openGroup(
-                        group.id,
-                        group.data()['name'] as String? ?? 'Grup',
-                      ),
-                    ),
-                  ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _createGroup() async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => const _GroupNameDialog(),
-    );
-    if (name == null || !mounted) return;
-
-    try {
-      final groupId = await _service.createGroup(user: widget.user, name: name);
-      if (mounted) _openGroup(groupId, name.trim());
-    } on GroupServiceError catch (error) {
-      if (mounted) _showGroupError(context, error);
-    } on FirebaseException catch (error) {
-      if (mounted) _showGroupError(context, error);
-    }
-  }
-
-  Future<void> _joinGroup() async {
-    final code = await showDialog<String>(
-      context: context,
-      builder: (context) => const _InviteCodeDialog(),
-    );
-    if (code == null || !mounted) return;
-
-    try {
-      final preview = await _service.previewGroup(
-        user: widget.user,
-        code: code,
-      );
-      if (!mounted) return;
-      setState(() => _pendingPreview = preview);
-    } on GroupServiceError catch (error) {
-      if (mounted) _showGroupError(context, error);
-    } on FirebaseException catch (error) {
-      if (mounted) _showGroupError(context, error);
-    }
-  }
-
-  Future<void> _joinPreview() async {
-    final preview = _pendingPreview;
-    if (preview == null) return;
-
-    try {
-      final group = await _service.joinGroup(
-        user: widget.user,
-        code: preview.inviteCode,
-      );
-      if (!mounted) return;
-      setState(() => _pendingPreview = null);
-      _openGroup(group.id, group.name);
-    } on GroupServiceError catch (error) {
-      if (mounted) _showGroupError(context, error);
-    } on FirebaseException catch (error) {
-      if (mounted) _showGroupError(context, error);
-    }
-  }
-
-  Future<void> _closePreview() async {
-    final preview = _pendingPreview;
-    if (preview == null) return;
-
-    try {
-      await _service.clearGroupPreview(user: widget.user, groupId: preview.id);
-      if (mounted) setState(() => _pendingPreview = null);
-    } on FirebaseException catch (error) {
-      if (mounted) _showGroupError(context, error);
-    }
-  }
-}
-
-class _GroupProfileSetupPage extends StatefulWidget {
-  const _GroupProfileSetupPage({required this.user});
-
-  final User user;
-
-  @override
-  State<_GroupProfileSetupPage> createState() => _GroupProfileSetupPageState();
-}
-
-class _GroupProfileSetupPageState extends State<_GroupProfileSetupPage> {
-  final _nameController = TextEditingController();
-  bool _isSaving = false;
-  String? _errorMessage;
+  final GroupService _service = GroupService();
+  final TextEditingController _inviteCodeController = TextEditingController();
+  String _section = 'mine'; // mine | discover
+  String _categoryFilter = 'all';
+  bool _busy = false;
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _inviteCodeController.dispose();
     super.dispose();
   }
 
-  Future<void> _saveName() async {
-    final name = _nameController.text.trim();
-    if (name.isEmpty || name.length > 50) {
-      setState(() => _errorMessage = 'Ad 1-50 karakter olmalı.');
-      return;
-    }
+  void _showMsg(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
 
-    setState(() {
-      _isSaving = true;
-      _errorMessage = null;
-    });
+  Future<void> _openCreateGroupSheet({GroupCategory? initialCategory}) async {
+    if (_busy) return;
+    final res = await showModalBottomSheet<_CreateGroupData>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (_) => _CreateGroupSheet(
+        initialCategory: initialCategory ?? GroupCategory.project,
+      ),
+    );
+    if (res == null || !mounted) return;
+
+    setState(() => _busy = true);
     try {
-      await widget.user.updateDisplayName(name);
-      await widget.user.getIdToken(true);
-    } on FirebaseAuthException catch (error) {
-      if (mounted) {
-        setState(() => _errorMessage = firebaseAuthErrorMessage(error));
-      }
+      final groupId = await _service.createGroup(
+        user: widget.user,
+        name: res.name,
+        category: res.category,
+        description: res.description,
+        lookingFor: res.lookingFor,
+        isPublic: res.isPublic,
+        seedStarterTasks: res.seedStarterTasks,
+      );
+      widget.onGroupSelected?.call(groupId);
+      _showMsg('${res.name} (${res.category.label}) oluşturuldu!');
+    } catch (e) {
+      _showMsg(e.toString());
     } finally {
-      if (mounted) setState(() => _isSaving = false);
+      if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _openJoinDialog() async {
+    if (_busy) return;
+    final code = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Davet Koduyla Katıl'),
+        content: TextField(
+          controller: _inviteCodeController,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            labelText: 'Davet Kodu',
+            hintText: 'Örn. 7K9P2M',
+            prefixIcon: Icon(Icons.vpn_key_outlined),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('İptal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final val = _inviteCodeController.text.trim().toUpperCase();
+              if (val.isNotEmpty) Navigator.pop(ctx, val);
+            },
+            child: const Text('Önizle'),
+          ),
+        ],
+      ),
+    );
+    if (code == null || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      final preview = await _service.previewGroupByCode(code: code);
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (_) => _InvitePreviewDialog(preview: preview),
+      );
+      if (confirmed != true || !mounted) return;
+
+      final groupId = await _service.joinGroupByCode(
+        user: widget.user,
+        code: code,
+      );
+      _inviteCodeController.clear();
+      widget.onGroupSelected?.call(groupId);
+      _showMsg('${preview.groupName} grubuna katıldın.');
+    } catch (e) {
+      _showMsg(e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _previewAndJoinPublic(String groupId) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final preview = await _service.previewPublicGroup(groupId: groupId);
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (_) => _InvitePreviewDialog(preview: preview),
+      );
+      if (confirmed != true || !mounted) return;
+
+      await _service.joinPublicGroup(user: widget.user, groupId: groupId);
+      widget.onGroupSelected?.call(groupId);
+      _showMsg('${preview.groupName} ekibine katıldın!');
+    } catch (e) {
+      _showMsg(e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  bool _matchesCategory(Map<String, dynamic> data) {
+    final query = widget.searchQuery.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      final name = (data['name'] as String?)?.toLowerCase() ?? '';
+      final desc = (data['description'] as String?)?.toLowerCase() ?? '';
+      if (!name.contains(query) && !desc.contains(query)) return false;
+    }
+    if (_categoryFilter == 'all') return true;
+    final cat = GroupCategory.fromId(data['category']?.toString());
+    return cat.id == _categoryFilter;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profilini tamamla')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
+    final searching = widget.searchQuery.trim().isNotEmpty;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
+      children: [
+        if (!searching) ...[
+          _buildBentoActionDeck(),
+          const SizedBox(height: 16),
+        ],
+        SizedBox(
+          height: 82,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              _categoryBubble(
+                id: 'all',
+                label: 'Tümü',
+                icon: Icons.apps_rounded,
+                gradient: AppColors.heroGradient,
+              ),
+              for (final cat in GroupCategory.values)
+                _categoryBubble(
+                  id: cat.id,
+                  label: cat.label,
+                  icon: cat.icon,
+                  gradient: AppColors.gradientForCategory(cat.id),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: AppColors.card(context),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.stroke(context)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _segmentPill(
+                  active: _section == 'mine',
+                  icon: Icons.groups_rounded,
+                  label: 'Gruplarım',
+                  onTap: () => setState(() => _section = 'mine'),
+                ),
+              ),
+              Expanded(
+                child: _segmentPill(
+                  active: _section == 'discover',
+                  icon: Icons.explore_rounded,
+                  label: 'Keşfet (Açık)',
+                  onTap: () => setState(() => _section = 'discover'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (_section == 'mine')
+          _buildMyGroupsSection()
+        else
+          _buildDiscoverSection(),
+      ],
+    );
+  }
+
+  Widget _buildBentoActionDeck() {
+    return SizedBox(
+      height: 186,
+      child: Row(
+        children: [
+          Expanded(
+            flex: 11,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(24),
+              onTap: _busy ? null : () => _openCreateGroupSheet(),
+              child: Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  gradient: AppColors.magentaGradient,
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.magenta.withValues(alpha: .28),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Stack(
+                  children: [
+                    Positioned(
+                      right: -24,
+                      bottom: -24,
+                      child: Container(
+                        width: 100,
+                        height: 100,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: .1),
+                        ),
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .2),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(
+                            Icons.rocket_launch_rounded,
+                            color: Colors.white,
+                            size: 24,
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Yeni Ekip\nveya Proje',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                height: 1.15,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: const Text(
+                                '+ Oluştur',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 10,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Grup oluşturmak veya davetle katılmak için bir profil adı ekleyin.',
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: _busy ? null : _openJoinDialog,
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        gradient: AppColors.mintGradient,
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.turquoise.withValues(alpha: .22),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: .22),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.vpn_key_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'Kodla Katıl',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                Text(
+                                  'Davet kodu gir',
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _nameController,
-                  autofocus: true,
-                  maxLength: 50,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _saveName(),
-                  decoration: const InputDecoration(labelText: 'Profil adı'),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: () {
+                      if (widget.activeGroupId != null &&
+                          widget.onUseDemoMode != null) {
+                        widget.onUseDemoMode!();
+                      } else {
+                        setState(() => _section = 'discover');
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        gradient: widget.activeGroupId != null
+                            ? AppColors.amberGradient
+                            : AppColors.coralGradient,
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.coral.withValues(alpha: .22),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: .22),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              widget.activeGroupId != null
+                                  ? Icons.science_rounded
+                                  : Icons.explore_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  widget.activeGroupId != null
+                                      ? 'Demo Modu'
+                                      : 'Açık Projeler',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                Text(
+                                  widget.activeGroupId != null
+                                      ? 'Yerel alana geç'
+                                      : 'Ekip bul & katıl',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-                if (_errorMessage != null) ...[
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _categoryBubble({
+    required String id,
+    required String label,
+    required IconData icon,
+    required LinearGradient gradient,
+  }) {
+    final selected = _categoryFilter == id;
+    return GestureDetector(
+      onTap: () => setState(() => _categoryFilter = id),
+      child: Container(
+        width: 82,
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? null : AppColors.card(context),
+          gradient: selected ? gradient : null,
+          borderRadius: BorderRadius.circular(18),
+          border: selected ? null : Border.all(color: AppColors.stroke(context)),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: .18),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 22,
+              color: selected ? Colors.white : AppColors.accentForCategory(id),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: selected ? Colors.white : AppColors.ink(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _segmentPill({
+    required bool active,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(
+          color: active ? AppColors.navy : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 17,
+              color: active ? Colors.white : AppColors.inkSecondary(context),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: active ? Colors.white : AppColors.inkSecondary(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMyGroupsSection() {
+    return StreamBuilder(
+      stream: _service.watchUserGroups(widget.user.uid),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Text('Gruplar alınamadı: ${snapshot.error}'),
+            ),
+          );
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        final docs =
+            ((snapshot.data as QuerySnapshot?)?.docs ??
+                    const <QueryDocumentSnapshot>[])
+                .where(
+                  (d) => _matchesCategory(
+                    (d.data() as Map<String, dynamic>?) ?? const {},
+                  ),
+                )
+                .toList();
+
+        if (docs.isEmpty) {
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.groups_2_outlined,
+                    size: 42,
+                    color: AppColors.primary,
+                  ),
                   const SizedBox(height: 8),
-                  Text(
-                    _errorMessage!,
+                  const Text(
+                    'Bu kategoride henüz grubun yok.',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Yukarıdan yeni bir ekip oluşturabilir veya Keşfet sekmesinden açık projelere katılabilirsin.',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() => _section = 'discover'),
+                    icon: const Icon(Icons.explore_outlined, size: 18),
+                    label: const Text('Açık Projeleri Keşfet'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: docs.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 0.94,
+          ),
+          itemBuilder: (_, index) => _buildGroupTile(docs[index]),
+        );
+      },
+    );
+  }
+
+  Widget _buildDiscoverSection() {
+    return StreamBuilder(
+      stream: _service.watchPublicGroups(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Text('Açık projeler alınamadı: ${snapshot.error}'),
+            ),
+          );
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        final docs =
+            ((snapshot.data as QuerySnapshot?)?.docs ??
+                    const <QueryDocumentSnapshot>[])
+                .where((d) {
+                  final data = (d.data() as Map<String, dynamic>?) ?? const {};
+                  final members = ((data['memberUids'] as List?) ?? const [])
+                      .map((e) => e.toString())
+                      .toSet();
+                  return !members.contains(widget.user.uid) &&
+                      _matchesCategory(data);
+                })
+                .toList();
+
+        if (docs.isEmpty) {
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.explore_outlined,
+                    size: 40,
+                    color: AppColors.secondary,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Şu an katılabileceğin açık proje yok.',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Yeni bir ekip kurarken "Keşfet\'te açık olsun" seçeneğini açarak başkalarının seni bulmasını sağlayabilirsin.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () =>
+                        _openCreateGroupSheet(initialCategory: GroupCategory.project),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('İlk Açık Ekibi Kur'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return Column(
+          children: [
+            for (final doc in docs) _buildPublicDiscoverCard(doc),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildGroupTile(QueryDocumentSnapshot doc) {
+    final data = (doc.data() as Map<String, dynamic>?) ?? const {};
+    final groupName = data['name'] as String? ?? 'İsimsiz Grup';
+    final category = GroupCategory.fromId(data['category']?.toString());
+    final inviteCode = (data['inviteCode'] as String?) ?? '';
+    final memberCount = ((data['memberUids'] as List?) ?? const []).length;
+    final isSelected = doc.id == widget.activeGroupId;
+    final accent = AppColors.accentForCategory(category.id);
+    final soft = AppColors.softForCategory(category.id);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.card(context),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isSelected ? accent : AppColors.stroke(context),
+          width: isSelected ? 2 : 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: isSelected
+                ? accent.withValues(alpha: .16)
+                : Colors.black.withValues(alpha: .03),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: () => widget.onGroupSelected?.call(doc.id),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: isSelected ? accent : soft,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Icon(
+                      category.icon,
+                      color: isSelected ? Colors.white : accent,
+                      size: 21,
+                    ),
+                  ),
+                  if (isSelected)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondarySoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        'Aktif',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.secondary,
+                        ),
+                      ),
+                    )
+                  else if (inviteCode.isNotEmpty)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Davet kodunu paylaş',
+                      onPressed: () {
+                        SharePlus.instance.share(
+                          ShareParams(
+                            text:
+                                'Sıra Kimde? "$groupName" (${category.label}) ekibine katıl! Davet kodu: $inviteCode',
+                          ),
+                        );
+                      },
+                      icon: Icon(Icons.share_rounded, size: 18, color: accent),
+                    ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    groupName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink(context),
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${category.label} · $memberCount üye',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.inkSecondary(context),
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: _isSaving ? null : _saveName,
-                  child: _isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Kaydet'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class GroupPreviewPage extends StatelessWidget {
-  const GroupPreviewPage({
-    required this.service,
-    required this.preview,
-    required this.onBack,
-    required this.onJoin,
-    super.key,
-  });
-
-  final GroupService service;
-  final GroupPreview preview;
-  final VoidCallback onBack;
-  final VoidCallback onJoin;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Geri',
-          onPressed: onBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        title: const Text('Grup önizlemesi'),
-      ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: service.watchMembers(preview.id),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return _ErrorPanel(error: snapshot.error!);
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          final members = [...?snapshot.data?.docs];
-          members.sort((left, right) {
-            final leftData = left.data();
-            final rightData = right.data();
-            return compareMemberRecommendations(
-              leftName: leftData['displayName'] as String? ?? 'Üye',
-              leftRating: MemberRatingSummary.fromProfileData(leftData),
-              rightName: rightData['displayName'] as String? ?? 'Üye',
-              rightRating: MemberRatingSummary.fromProfileData(rightData),
-            );
-          });
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                preview.name,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Katılmadan önce ekip profillerini inceleyin. Sıralama yıldız '
-                'ortalaması ve puan sayısına dayanır; kişisel uyumluluk garantisi değildir.',
-                style: TextStyle(color: Colors.white.withValues(alpha: .65)),
-              ),
-              const SizedBox(height: 14),
-              if (members.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Bu grupta henüz görüntülenecek profil yok.'),
-                ),
-              for (final member in members)
-                Card(
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      child: Text(
-                        ((member.data()['displayName'] as String? ?? '?')
-                                .isEmpty
-                            ? '?'
-                            : (member.data()['displayName'] as String)[0]
-                                  .toUpperCase()),
-                      ),
+              if (inviteCode.isNotEmpty)
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: inviteCode));
+                    _showMsg('Davet kodu kopyalandı: $inviteCode');
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
                     ),
-                    title: Text(
-                      member.data()['displayName'] as String? ?? 'Üye',
+                    decoration: BoxDecoration(
+                      color: AppColors.muted(context),
+                      borderRadius: BorderRadius.circular(9),
                     ),
-                    subtitle: _MemberRatingDisplay(
-                      summary: MemberRatingSummary.fromProfileData(
-                        member.data(),
-                      ),
-                      role: member.data()['role'] == 'owner'
-                          ? 'Grup sahibi'
-                          : 'Üye',
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.all(16),
-        child: FilledButton.icon(
-          onPressed: onJoin,
-          icon: const Icon(Icons.group_add_rounded),
-          label: const Text('Gruba katıl'),
-        ),
-      ),
-    );
-  }
-}
-
-class GroupWorkspacePage extends StatefulWidget {
-  const GroupWorkspacePage({
-    required this.user,
-    required this.groupId,
-    required this.groupName,
-    required this.onBack,
-    super.key,
-  });
-
-  final User user;
-  final String groupId;
-  final String groupName;
-  final VoidCallback onBack;
-
-  @override
-  State<GroupWorkspacePage> createState() => _GroupWorkspacePageState();
-}
-
-class _GroupWorkspacePageState extends State<GroupWorkspacePage> {
-  final _service = GroupService();
-  int _tab = 0;
-  bool _memberProfilesReady = false;
-  Object? _memberProfilesError;
-
-  @override
-  void initState() {
-    super.initState();
-    _prepareMemberProfiles();
-  }
-
-  Future<void> _prepareMemberProfiles() async {
-    try {
-      await _service.ensureMemberProfiles(widget.groupId);
-      if (mounted) setState(() => _memberProfilesReady = true);
-    } on FirebaseException catch (error) {
-      if (mounted) setState(() => _memberProfilesError = error);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final profileError = _memberProfilesError;
-    if (profileError != null) {
-      return Scaffold(body: _ErrorPanel(error: profileError));
-    }
-    if (!_memberProfilesReady) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: _service.watchGroup(widget.groupId),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Scaffold(body: _ErrorPanel(error: snapshot.error!));
-        }
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        final group = snapshot.data?.data();
-        if (group == null) {
-          return const Scaffold(
-            body: Center(child: Text('Bu grup artık bulunamıyor.')),
-          );
-        }
-
-        final memberUids = List<String>.from(group['memberUids'] as List);
-        final isOwner = group['ownerUid'] == widget.user.uid;
-        return Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              tooltip: 'Gruplara dön',
-              onPressed: widget.onBack,
-              icon: const Icon(Icons.arrow_back_rounded),
-            ),
-            title: Text(group['name'] as String? ?? widget.groupName),
-            actions: [
-              if (isOwner)
-                IconButton(
-                  tooltip: 'Davetleri yönet',
-                  onPressed: _showInviteManager,
-                  icon: const Icon(Icons.person_add_alt_1_rounded),
-                ),
-              IconButton(
-                tooltip: 'Çıkış yap',
-                onPressed: () => _signOut(context),
-                icon: const Icon(Icons.logout_rounded),
-              ),
-            ],
-          ),
-          body: SafeArea(
-            child: switch (_tab) {
-              0 => _TasksTab(
-                service: _service,
-                groupId: widget.groupId,
-                user: widget.user,
-                memberUids: memberUids,
-              ),
-              1 => _MembersTab(
-                service: _service,
-                groupId: widget.groupId,
-                user: widget.user,
-              ),
-              _ => _HistoryTab(service: _service, groupId: widget.groupId),
-            },
-          ),
-          floatingActionButton: _tab == 0
-              ? FloatingActionButton.extended(
-                  onPressed: _addTask,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Görev ekle'),
-                )
-              : null,
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (index) => setState(() => _tab = index),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.checklist_rounded),
-                label: 'Görevler',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.groups_rounded),
-                label: 'Ekip',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.history_rounded),
-                label: 'Geçmiş',
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _addTask() async {
-    final task = await showDialog<Map<String, Object>>(
-      context: context,
-      builder: (context) => const _TaskNameDialog(),
-    );
-    if (task == null || !mounted) return;
-    try {
-      await _service.addTask(
-        groupId: widget.groupId,
-        title: task['title']! as String,
-        effortPoints: task['effortPoints']! as int,
-      );
-    } on GroupServiceError catch (error) {
-      if (mounted) _showGroupError(context, error);
-    } on FirebaseException catch (error) {
-      if (mounted) _showGroupError(context, error);
-    }
-  }
-
-  Future<void> _showInviteManager() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => _InviteManagerSheet(
-        service: _service,
-        user: widget.user,
-        groupId: widget.groupId,
-        groupName: widget.groupName,
-      ),
-    );
-  }
-}
-
-class _TasksTab extends StatelessWidget {
-  const _TasksTab({
-    required this.service,
-    required this.groupId,
-    required this.user,
-    required this.memberUids,
-  });
-
-  final GroupService service;
-  final String groupId;
-  final User user;
-  final List<String> memberUids;
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: service.watchMembers(groupId),
-      builder: (context, memberSnapshot) {
-        if (memberSnapshot.hasError) {
-          return _ErrorPanel(error: memberSnapshot.error!);
-        }
-        if (memberSnapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final names = {
-          for (final member in memberSnapshot.data!.docs)
-            member.id: member.data()['displayName'] as String? ?? 'Üye',
-        };
-        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: service.watchTasks(groupId),
-          builder: (context, taskSnapshot) {
-            if (taskSnapshot.hasError) {
-              return _ErrorPanel(error: taskSnapshot.error!);
-            }
-            if (taskSnapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final tasks = taskSnapshot.data?.docs ?? [];
-            if (tasks.isEmpty) {
-              return const Center(child: Text('Henüz görev yok.'));
-            }
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-              children: [
-                for (final task in tasks)
-                  _TaskCard(
-                    taskId: task.id,
-                    data: task.data(),
-                    memberUids: memberUids,
-                    memberNames: names,
-                    onComplete: () async {
-                      try {
-                        final completedUid = await service.completeTask(
-                          user: user,
-                          groupId: groupId,
-                          taskId: task.id,
-                        );
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              '${names[completedUid] ?? 'Üye'} görevi tamamladı.',
-                            ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          inviteCode,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1,
+                            color: AppColors.ink(context),
                           ),
-                        );
-                      } on GroupServiceError catch (error) {
-                        if (context.mounted) _showGroupError(context, error);
-                      } on FirebaseException catch (error) {
-                        if (context.mounted) _showGroupError(context, error);
-                      }
-                    },
-                    onEditEffort: () async {
-                      final title = task.data()['title'] as String? ?? '';
-                      final effortPoints = await showDialog<int>(
-                        context: context,
-                        builder: (context) => _TaskEffortDialog(
-                          initialValue:
-                              task.data()['effortPoints'] as int? ??
-                              suggestTaskEffort(title),
                         ),
-                      );
-                      if (effortPoints == null || !context.mounted) return;
-                      try {
-                        await service.updateTaskEffort(
-                          groupId: groupId,
-                          taskId: task.id,
-                          effortPoints: effortPoints,
-                        );
-                      } on GroupServiceError catch (error) {
-                        if (context.mounted) _showGroupError(context, error);
-                      } on FirebaseException catch (error) {
-                        if (context.mounted) _showGroupError(context, error);
-                      }
-                    },
-                    onDelete: () async {
-                      try {
-                        await service.deleteTask(
-                          groupId: groupId,
-                          taskId: task.id,
-                        );
-                      } on FirebaseException catch (error) {
-                        if (context.mounted) _showGroupError(context, error);
-                      }
-                    },
+                        const SizedBox(width: 5),
+                        Icon(
+                          Icons.copy_rounded,
+                          size: 12,
+                          color: AppColors.inkSecondary(context),
+                        ),
+                      ],
+                    ),
                   ),
-              ],
-            );
-          },
-        );
-      },
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
-}
 
-class _TaskCard extends StatelessWidget {
-  const _TaskCard({
-    required this.taskId,
-    required this.data,
-    required this.memberUids,
-    required this.memberNames,
-    required this.onComplete,
-    required this.onEditEffort,
-    required this.onDelete,
-  });
+  Widget _buildPublicDiscoverCard(QueryDocumentSnapshot doc) {
+    final data = (doc.data() as Map<String, dynamic>?) ?? const {};
+    final groupName = data['name'] as String? ?? 'Açık Ekip';
+    final category = GroupCategory.fromId(data['category']?.toString());
+    final description = (data['description'] as String?)?.trim() ?? '';
+    final lookingFor = ((data['lookingFor'] as List?) ?? const [])
+        .map((e) => e.toString())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final memberCount = ((data['memberUids'] as List?) ?? const []).length;
+    final gradient = AppColors.gradientForCategory(category.id);
 
-  final String taskId;
-  final Map<String, dynamic> data;
-  final List<String> memberUids;
-  final Map<String, String> memberNames;
-  final VoidCallback onComplete;
-  final VoidCallback onEditEffort;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final turn = data['turn'] as int? ?? 0;
-    final currentUid = memberUids.isEmpty
-        ? null
-        : memberUids[turn % memberUids.length];
-    final currentName = currentUid == null
-        ? 'Üye bulunamadı'
-        : memberNames[currentUid] ?? 'Üye';
-
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      decoration: BoxDecoration(
+        color: AppColors.card(context),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.stroke(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              gradient: gradient,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(21),
+              ),
+            ),
+            child: Row(
               children: [
-                const Icon(Icons.task_alt_rounded),
-                const SizedBox(width: 10),
+                Icon(category.icon, color: Colors.white, size: 20),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    data['title'] as String? ?? 'Görev',
+                    groupName,
                     style: const TextStyle(
+                      color: Colors.white,
                       fontSize: 16,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
-                PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'edit-effort') onEditEffort();
-                    if (value == 'delete') onDelete();
-                  },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(
-                      value: 'edit-effort',
-                      child: Text('Efor puanını düzenle'),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .2),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$memberCount üye',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
                     ),
-                    PopupMenuItem(value: 'delete', child: Text('Görevi sil')),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (description.isNotEmpty) ...[
+                  Text(
+                    description,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.ink(context),
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                if (lookingFor.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final skill in lookingFor)
+                        Chip(
+                          label: Text(
+                            skill,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      category.label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkSecondary(context),
+                      ),
+                    ),
+                    FilledButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _previewAndJoinPublic(doc.id),
+                      icon: const Icon(Icons.visibility_outlined, size: 17),
+                      label: const Text('Üyeleri Gör & Katıl'),
+                    ),
                   ],
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            if (data['effortPoints'] is int)
-              Text(
-                'Efor: ${data['effortPoints']}/5',
-                style: TextStyle(color: Colors.white.withValues(alpha: .8)),
-              )
-            else
-              Text(
-                'Efor puanı belirtilmedi',
-                style: TextStyle(color: Colors.white.withValues(alpha: .8)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CreateGroupData {
+  const _CreateGroupData({
+    required this.name,
+    required this.category,
+    required this.description,
+    required this.lookingFor,
+    required this.isPublic,
+    required this.seedStarterTasks,
+  });
+
+  final String name;
+  final GroupCategory category;
+  final String description;
+  final List<String> lookingFor;
+  final bool isPublic;
+  final bool seedStarterTasks;
+}
+
+class _CreateGroupSheet extends StatefulWidget {
+  const _CreateGroupSheet({this.initialCategory = GroupCategory.project});
+
+  final GroupCategory initialCategory;
+
+  @override
+  State<_CreateGroupSheet> createState() => _CreateGroupSheetState();
+}
+
+class _CreateGroupSheetState extends State<_CreateGroupSheet> {
+  final TextEditingController _nameCtrl = TextEditingController();
+  final TextEditingController _descCtrl = TextEditingController();
+  final TextEditingController _skillsCtrl = TextEditingController();
+  late GroupCategory _category = widget.initialCategory;
+  late bool _isPublic = widget.initialCategory != GroupCategory.home;
+  bool _seedStarterTasks = true;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _descCtrl.dispose();
+    _skillsCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) return;
+    final skills = _skillsCtrl.text
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    Navigator.pop(
+      context,
+      _CreateGroupData(
+        name: name,
+        category: _category,
+        description: _descCtrl.text.trim(),
+        lookingFor: skills,
+        isPublic: _isPublic,
+        seedStarterTasks: _seedStarterTasks,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        14,
+        20,
+        MediaQuery.of(context).padding.bottom + bottomInset + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.stroke(context),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            const SizedBox(height: 4),
-            Text('Şimdiki sıra: $currentName'),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Yeni Grup veya Proje Kur',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink(context),
+              ),
+            ),
             const SizedBox(height: 4),
             Text(
-              '${data['completedCount'] as int? ?? 0} kez tamamlandı',
-              style: TextStyle(color: Colors.white.withValues(alpha: .6)),
+              'Ev işleri, üniversite dersi, yazılım projesi veya etkinlik için ekip oluştur.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppColors.inkSecondary(context),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final cat in GroupCategory.values)
+                  ChoiceChip(
+                    avatar: Icon(
+                      cat.icon,
+                      size: 16,
+                      color: AppColors.accentForCategory(cat.id),
+                    ),
+                    label: Text(cat.label),
+                    selected: _category == cat,
+                    onSelected: (_) => setState(() {
+                      _category = cat;
+                      if (cat == GroupCategory.home) _isPublic = false;
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _nameCtrl,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: 'Grup / Proje Adı',
+                hintText: _category == GroupCategory.project
+                    ? 'Örn. COMP205 Mobil Ekip'
+                    : _category == GroupCategory.home
+                    ? 'Örn. Ev 304'
+                    : 'Örn. Bitirme Sunumu Grubu',
+              ),
             ),
             const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
+            TextField(
+              controller: _descCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Kısa Açıklama (isteğe bağlı)',
+                hintText: 'Ne üzerine çalışıyorsunuz? Kimleri arıyorsunuz?',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _skillsCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Aranan Roller / Beceriler (virgülle)',
+                hintText: 'Örn. Flutter, UI/UX, Sunum, Araştırma',
+              ),
+            ),
+            const SizedBox(height: 10),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _isPublic,
+              onChanged: (v) => setState(() => _isPublic = v),
+              title: const Text(
+                'Keşfet\'te açık olsun',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+              ),
+              subtitle: const Text(
+                'Birbirini tanımayan kullanıcılar grubu görüp katılabilir.',
+                style: TextStyle(fontSize: 11.5),
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _seedStarterTasks,
+              onChanged: (v) => setState(() => _seedStarterTasks = v),
+              title: const Text(
+                'Örnek başlangıç görevleri ekle',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
               child: FilledButton.icon(
-                onPressed: memberUids.isEmpty ? null : onComplete,
-                icon: const Icon(Icons.check_rounded),
-                label: const Text('Tamamladım'),
+                onPressed: _submit,
+                icon: const Icon(Icons.rocket_launch_rounded, size: 19),
+                label: const Text('Oluştur ve Başla'),
               ),
             ),
           ],
@@ -808,839 +1223,125 @@ class _TaskCard extends StatelessWidget {
   }
 }
 
-class _MembersTab extends StatelessWidget {
-  const _MembersTab({
-    required this.service,
-    required this.groupId,
-    required this.user,
-  });
+class _InvitePreviewDialog extends StatelessWidget {
+  const _InvitePreviewDialog({required this.preview});
 
-  final GroupService service;
-  final String groupId;
-  final User user;
+  final GroupInvitePreview preview;
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: service.watchMembers(groupId),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return _ErrorPanel(error: snapshot.error!);
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final members = [...?snapshot.data?.docs];
-        members.sort((left, right) {
-          final leftData = left.data();
-          final rightData = right.data();
-          return compareMemberRecommendations(
-            leftName: leftData['displayName'] as String? ?? 'Üye',
-            leftRating: MemberRatingSummary.fromProfileData(leftData),
-            rightName: rightData['displayName'] as String? ?? 'Üye',
-            rightRating: MemberRatingSummary.fromProfileData(rightData),
-          );
-        });
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Önerilen ekip profilleri',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Yüksek yıldız ortalaması önce gösterilir. Puan sayısı ve profil rolü '
-              'karar vermenize yardımcı olur; kişisel uyumluluk garantisi değildir.',
-              style: TextStyle(color: Colors.white.withValues(alpha: .65)),
-            ),
-            const SizedBox(height: 12),
-            for (final member in members)
-              Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    child: Text(
-                      ((member.data()['displayName'] as String? ?? '?').isEmpty
-                          ? '?'
-                          : (member.data()['displayName'] as String)[0]
-                                .toUpperCase()),
-                    ),
-                  ),
-                  title: Text(member.data()['displayName'] as String? ?? 'Üye'),
-                  subtitle: _MemberRatingDisplay(
-                    summary: MemberRatingSummary.fromProfileData(member.data()),
-                    role: member.data()['role'] == 'owner'
-                        ? 'Grup sahibi'
-                        : 'Üye',
-                  ),
-                  onTap: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (context) => _MemberProfileSheet(
-                      service: service,
-                      groupId: groupId,
-                      memberUid: member.id,
-                      currentUser: user,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
+    final sorted = [...preview.members]
+      ..sort((a, b) => compareMemberRecommendations(
+            leftName: a['displayName']?.toString() ?? '',
+            leftRating: MemberRatingSummary.fromProfileData(a),
+            rightName: b['displayName']?.toString() ?? '',
+            rightRating: MemberRatingSummary.fromProfileData(b),
+          ));
 
-class _MemberRatingDisplay extends StatelessWidget {
-  const _MemberRatingDisplay({required this.summary, this.role});
-
-  final MemberRatingSummary summary;
-  final String? role;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (role != null) ...[Text(role!), const SizedBox(height: 4)],
-        if (summary.count == 0)
-          const Text('Henüz puan yok')
-        else
-          Row(
-            children: [
-              _RatingStars(average: summary.average, size: 16),
-              const SizedBox(width: 6),
-              Text(
-                '${summary.average.toStringAsFixed(1)} · ${summary.count} değerlendirme',
-              ),
-            ],
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(
+            preview.category.icon,
+            color: AppColors.accentForCategory(preview.category.id),
           ),
-      ],
-    );
-  }
-}
-
-class _MemberProfileSheet extends StatelessWidget {
-  const _MemberProfileSheet({
-    required this.service,
-    required this.groupId,
-    required this.memberUid,
-    required this.currentUser,
-  });
-
-  final GroupService service;
-  final String groupId;
-  final String memberUid;
-  final User currentUser;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: service.watchMember(groupId, memberUid),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return _ErrorPanel(error: snapshot.error!);
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-
-          final member = snapshot.data?.data();
-          if (member == null) {
-            return const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('Bu grup üyesi artık bulunamıyor.'),
-            );
-          }
-
-          final displayName = member['displayName'] as String? ?? 'Üye';
-          final role = member['role'] == 'owner' ? 'Grup sahibi' : 'Üye';
-          final summary = MemberRatingSummary.fromProfileData(member);
-
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CircleAvatar(
-                  radius: 34,
-                  child: Text(
-                    displayName.isEmpty ? '?' : displayName[0].toUpperCase(),
-                    style: const TextStyle(fontSize: 26),
-                  ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(preview.groupName)),
+        ],
+      ),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${preview.category.label} · ${preview.memberCount} üye',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  displayName,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 21,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(role, textAlign: TextAlign.center),
-                const SizedBox(height: 20),
-                Text(
-                  'Ekip puanı',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+              ),
+              if (preview.description.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                _MemberRatingDisplay(summary: summary),
-                if (memberUid != currentUser.uid)
-                  StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                    stream: service.watchMemberRating(
-                      groupId: groupId,
-                      memberUid: memberUid,
-                      raterUid: currentUser.uid,
-                    ),
-                    builder: (context, ratingSnapshot) {
-                      if (ratingSnapshot.hasError) {
-                        return Text(
-                          'Puanınız yüklenemedi: ${ratingSnapshot.error}',
-                        );
-                      }
-                      final storedRating = ratingSnapshot.data
-                          ?.data()?['value'];
-                      final ownRating = storedRating is int
-                          ? storedRating
-                          : null;
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: OutlinedButton.icon(
-                          onPressed:
-                              ratingSnapshot.connectionState ==
-                                  ConnectionState.waiting
-                              ? null
-                              : () => _rateMember(context, ownRating),
-                          icon: const Icon(Icons.star_rate_rounded),
-                          label: Text(
-                            ownRating == null ? 'Puan ver' : 'Puanını güncelle',
+                Text(
+                  preview.description,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ],
+              if (preview.lookingFor.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final tag in preview.lookingFor)
+                      Chip(
+                        label: Text(tag, style: const TextStyle(fontSize: 11)),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              const Text(
+                'Mevcut Üyeler & Akran Puanları',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              if (sorted.isEmpty)
+                const Text('Üye önizleme bilgisi henüz yok.')
+              else
+                for (final m in sorted)
+                  Builder(
+                    builder: (context) {
+                      final name = m['displayName']?.toString() ?? 'Üye';
+                      final role = m['role']?.toString() ?? 'Üye';
+                      final summary = MemberRatingSummary.fromProfileData(m);
+                      final ratingText = summary.count > 0
+                          ? '${summary.average.toStringAsFixed(1)} ★ (${summary.count})'
+                          : 'Puan yok';
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: CircleAvatar(
+                          radius: 17,
+                          backgroundColor:
+                              AppColors.softForCategory(preview.category.id),
+                          child: Text(
+                            name.isNotEmpty ? name[0].toUpperCase() : '?',
+                            style: TextStyle(
+                              color: AppColors.accentForCategory(
+                                preview.category.id,
+                              ),
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
+                        title: Text(
+                          name,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text('$role · $ratingText'),
                       );
                     },
                   ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _rateMember(BuildContext context, int? initialRating) async {
-    final rating = await showDialog<int>(
-      context: context,
-      builder: (context) => _RatingDialog(initialRating: initialRating),
-    );
-    if (rating == null) return;
-
-    try {
-      await service.rateMember(
-        user: currentUser,
-        groupId: groupId,
-        memberUid: memberUid,
-        rating: rating,
-      );
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Puanınız kaydedildi.')));
-      }
-    } on GroupServiceError catch (error) {
-      if (context.mounted) _showGroupError(context, error);
-    } on FirebaseException catch (error) {
-      if (context.mounted) _showGroupError(context, error);
-    }
-  }
-}
-
-class _RatingDialog extends StatefulWidget {
-  const _RatingDialog({required this.initialRating});
-
-  final int? initialRating;
-
-  @override
-  State<_RatingDialog> createState() => _RatingDialogState();
-}
-
-class _RatingDialogState extends State<_RatingDialog> {
-  late int _rating = widget.initialRating ?? 0;
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Üyeyi değerlendir'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('1 en düşük, 5 en yüksek puandır.'),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var value = 1; value <= 5; value++)
-                IconButton(
-                  tooltip: '$value yıldız',
-                  onPressed: () => setState(() => _rating = value),
-                  icon: Icon(
-                    value <= _rating ? Icons.star_rounded : Icons.star_border,
-                    color: const Color(0xFFFFC857),
-                    size: 32,
-                  ),
-                ),
             ],
           ),
-        ],
+        ),
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.pop(context, false),
           child: const Text('Vazgeç'),
         ),
         FilledButton(
-          onPressed: _rating == 0
-              ? null
-              : () => Navigator.pop(context, _rating),
-          child: const Text('Kaydet'),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Ekibe Katıl'),
         ),
       ],
     );
-  }
-}
-
-class _RatingStars extends StatelessWidget {
-  const _RatingStars({required this.average, required this.size});
-
-  final double average;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var index = 1; index <= 5; index++)
-          Icon(
-            average >= index
-                ? Icons.star_rounded
-                : average >= index - 0.5
-                ? Icons.star_half_rounded
-                : Icons.star_border_rounded,
-            color: const Color(0xFFFFC857),
-            size: size,
-          ),
-      ],
-    );
-  }
-}
-
-class _HistoryTab extends StatelessWidget {
-  const _HistoryTab({required this.service, required this.groupId});
-
-  final GroupService service;
-  final String groupId;
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: service.watchMembers(groupId),
-      builder: (context, memberSnapshot) {
-        if (memberSnapshot.hasError) {
-          return _ErrorPanel(error: memberSnapshot.error!);
-        }
-        if (memberSnapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final names = {
-          for (final member in memberSnapshot.data!.docs)
-            member.id: member.data()['displayName'] as String? ?? 'Üye',
-        };
-        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: service.watchHistory(groupId),
-          builder: (context, historySnapshot) {
-            if (historySnapshot.hasError) {
-              return _ErrorPanel(error: historySnapshot.error!);
-            }
-            if (historySnapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final history = historySnapshot.data?.docs ?? [];
-            if (history.isEmpty) {
-              return const Center(child: Text('Henüz görev geçmişi yok.'));
-            }
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                for (final entry in history)
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.history_rounded),
-                      title: Text(entry.data()['taskTitle'] as String? ?? ''),
-                      subtitle: Text(
-                        '${names[entry.data()['memberUid']] ?? 'Üye'} tamamladı'
-                        '${_timeSuffix(entry.data()['createdAt'])}',
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  String _timeSuffix(Object? value) {
-    if (value is! Timestamp) return '';
-    final time = value.toDate();
-    final date =
-        '${time.day.toString().padLeft(2, '0')}.'
-        '${time.month.toString().padLeft(2, '0')}.${time.year}';
-    final clock =
-        '${time.hour.toString().padLeft(2, '0')}:'
-        '${time.minute.toString().padLeft(2, '0')}';
-    return ' • $date $clock';
-  }
-}
-
-class _InviteManagerSheet extends StatefulWidget {
-  const _InviteManagerSheet({
-    required this.service,
-    required this.user,
-    required this.groupId,
-    required this.groupName,
-  });
-
-  final GroupService service;
-  final User user;
-  final String groupId;
-  final String groupName;
-
-  @override
-  State<_InviteManagerSheet> createState() => _InviteManagerSheetState();
-}
-
-class _InviteManagerSheetState extends State<_InviteManagerSheet> {
-  bool _isCreating = false;
-
-  Future<void> _createInvite() async {
-    setState(() => _isCreating = true);
-    try {
-      final code = await widget.service.createInvite(
-        user: widget.user,
-        groupId: widget.groupId,
-      );
-      if (mounted) await _shareCode(code);
-    } on GroupServiceError catch (error) {
-      if (mounted) _showGroupError(context, error);
-    } on FirebaseException catch (error) {
-      if (mounted) _showGroupError(context, error);
-    } finally {
-      if (mounted) setState(() => _isCreating = false);
-    }
-  }
-
-  Future<void> _shareCode(String code) async {
-    try {
-      await SharePlus.instance.share(
-        ShareParams(
-          subject: '${widget.groupName} grup daveti',
-          text:
-              'Sıra Kimde? uygulamasında '
-              '"${widget.groupName}" grubuna katılmak için bu davet kodunu gir:\n\n'
-              '$code',
-        ),
-      );
-    } on PlatformException catch (error) {
-      if (mounted) {
-        _showGroupError(
-          context,
-          GroupServiceError(
-            'Paylaşım açılamadı: ${error.message ?? error.code}',
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _revokeInvite(String code) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Davet iptal edilsin mi?'),
-        content: const Text('Bu kodla gruba artık katılınamaz.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Vazgeç'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('İptal et'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
-    try {
-      await widget.service.revokeInvite(
-        user: widget.user,
-        groupId: widget.groupId,
-        code: code,
-      );
-    } on GroupServiceError catch (error) {
-      if (mounted) _showGroupError(context, error);
-    } on FirebaseException catch (error) {
-      if (mounted) _showGroupError(context, error);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          20 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Davetler · ${widget.groupName}',
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _isCreating ? null : _createInvite,
-              icon: _isCreating
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.add_link_rounded),
-              label: const Text('Yeni davet kodu oluştur ve paylaş'),
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: widget.service.watchInvites(
-                  widget.groupId,
-                  widget.user.uid,
-                ),
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return _ErrorPanel(error: snapshot.error!);
-                  }
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  final invites = snapshot.data?.docs ?? [];
-                  if (invites.isEmpty) {
-                    return const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('Henüz davet kodu yok.'),
-                    );
-                  }
-                  return ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final invite in invites)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: SelectableText(invite.id),
-                          subtitle: Text(
-                            invite.data()['active'] == true
-                                ? 'Aktif'
-                                : 'İptal edildi',
-                          ),
-                          trailing: invite.data()['active'] == true
-                              ? PopupMenuButton<String>(
-                                  onSelected: (value) {
-                                    if (value == 'share') {
-                                      _shareCode(invite.id);
-                                    } else if (value == 'revoke') {
-                                      _revokeInvite(invite.id);
-                                    }
-                                  },
-                                  itemBuilder: (context) => const [
-                                    PopupMenuItem(
-                                      value: 'share',
-                                      child: Text('Paylaş'),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'revoke',
-                                      child: Text('İptal et'),
-                                    ),
-                                  ],
-                                )
-                              : null,
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _GroupNameDialog extends StatefulWidget {
-  const _GroupNameDialog();
-
-  @override
-  State<_GroupNameDialog> createState() => _GroupNameDialogState();
-}
-
-class _GroupNameDialogState extends State<_GroupNameDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Grup oluştur'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        maxLength: 50,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(labelText: 'Grup adı'),
-        onSubmitted: (_) => _submit(context),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Vazgeç'),
-        ),
-        FilledButton(
-          onPressed: () => _submit(context),
-          child: const Text('Oluştur'),
-        ),
-      ],
-    );
-  }
-
-  void _submit(BuildContext context) {
-    final name = _controller.text.trim();
-    if (name.isNotEmpty) Navigator.pop(context, name);
-  }
-}
-
-class _InviteCodeDialog extends StatefulWidget {
-  const _InviteCodeDialog();
-
-  @override
-  State<_InviteCodeDialog> createState() => _InviteCodeDialogState();
-}
-
-class _InviteCodeDialogState extends State<_InviteCodeDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Davet koduyla katıl'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        maxLength: 43,
-        autocorrect: false,
-        enableSuggestions: false,
-        decoration: const InputDecoration(labelText: 'Davet kodu'),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Vazgeç'),
-        ),
-        FilledButton(
-          onPressed: () {
-            final code = _controller.text.trim();
-            if (code.isNotEmpty) Navigator.pop(context, code);
-          },
-          child: const Text('Gruba katıl'),
-        ),
-      ],
-    );
-  }
-}
-
-class _TaskEffortDialog extends StatefulWidget {
-  const _TaskEffortDialog({required this.initialValue});
-
-  final int initialValue;
-
-  @override
-  State<_TaskEffortDialog> createState() => _TaskEffortDialogState();
-}
-
-class _TaskEffortDialogState extends State<_TaskEffortDialog> {
-  late int _effortPoints = widget.initialValue;
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Efor puanını düzenle'),
-      content: DropdownButtonFormField<int>(
-        initialValue: _effortPoints,
-        decoration: const InputDecoration(
-          labelText: 'Efor (1-5)',
-          helperText: 'Öneri öznel bir tahmindir.',
-        ),
-        items: [
-          for (var points = 1; points <= 5; points++)
-            DropdownMenuItem(value: points, child: Text('$points / 5')),
-        ],
-        onChanged: (points) {
-          if (points != null) setState(() => _effortPoints = points);
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Vazgeç'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _effortPoints),
-          child: const Text('Kaydet'),
-        ),
-      ],
-    );
-  }
-}
-
-class _TaskNameDialog extends StatefulWidget {
-  const _TaskNameDialog();
-
-  @override
-  State<_TaskNameDialog> createState() => _TaskNameDialogState();
-}
-
-class _TaskNameDialogState extends State<_TaskNameDialog> {
-  final _controller = TextEditingController();
-  int _effortPoints = 3;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Yeni görev oluştur'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            maxLength: 100,
-            decoration: const InputDecoration(labelText: 'Görev adı'),
-            onChanged: (title) =>
-                setState(() => _effortPoints = suggestTaskEffort(title)),
-            onSubmitted: (_) => _submit(context),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
-            key: ValueKey(_effortPoints),
-            initialValue: _effortPoints,
-            decoration: const InputDecoration(
-              labelText: 'Önerilen efor (1-5)',
-              helperText:
-                  'Başlığa göre tahmin edilir; istediğiniz gibi değiştirin.',
-            ),
-            items: [
-              for (var points = 1; points <= 5; points++)
-                DropdownMenuItem(value: points, child: Text('$points / 5')),
-            ],
-            onChanged: (points) {
-              if (points != null) setState(() => _effortPoints = points);
-            },
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Vazgeç'),
-        ),
-        FilledButton(
-          onPressed: () => _submit(context),
-          child: const Text('Oluştur'),
-        ),
-      ],
-    );
-  }
-
-  void _submit(BuildContext context) {
-    final title = _controller.text.trim();
-    if (title.isNotEmpty) {
-      Navigator.pop(context, {'title': title, 'effortPoints': _effortPoints});
-    }
-  }
-}
-
-class _ErrorPanel extends StatelessWidget {
-  const _ErrorPanel({required this.error});
-
-  final Object error;
-
-  @override
-  Widget build(BuildContext context) {
-    final message = error is FirebaseException
-        ? firestoreErrorMessage(error as FirebaseException)
-        : error.toString();
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(message, textAlign: TextAlign.center),
-      ),
-    );
-  }
-}
-
-void _showGroupError(BuildContext context, Object error) {
-  final message = error is FirebaseException
-      ? firestoreErrorMessage(error)
-      : error.toString();
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-}
-
-Future<void> _signOut(BuildContext context) async {
-  try {
-    await FirebaseAuth.instance.signOut();
-  } on FirebaseAuthException catch (error) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(firebaseAuthErrorMessage(error))));
-    }
   }
 }
