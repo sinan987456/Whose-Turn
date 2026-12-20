@@ -48,6 +48,58 @@ class _GroupsPageState extends State<GroupsPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  Future<void> _confirmDeleteGroup(String groupId, String groupName) async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Grup kalıcı olarak silinsin mi?'),
+        content: Text(
+          '"$groupName" grubu; üyeleri, görevleri, geçmişi, puanlamaları ve '
+          'kanıt fotoğraflarıyla birlikte silinecek. Bu işlem geri alınamaz.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Kalıcı sil'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await _service.deleteGroup(user: widget.user, groupId: groupId);
+      if (!mounted) return;
+      if (widget.activeGroupId == groupId) {
+        widget.onUseDemoMode?.call();
+      }
+      _showMsg('"$groupName" grubu kalıcı olarak silindi.');
+    } catch (error) {
+      _showMsg('Grup silinemedi: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _shareInviteCode(String groupName, GroupCategory category, String code) {
+    SharePlus.instance.share(
+      ShareParams(
+        text:
+            'Sıra Kimde? "$groupName" (${category.label}) ekibine katıl! Davet kodu: $code',
+      ),
+    );
+  }
+
   Future<void> _openCreateGroupSheet({GroupCategory? initialCategory}) async {
     if (_busy) return;
     final res = await showModalBottomSheet<_CreateGroupData>(
@@ -746,6 +798,7 @@ class _GroupsPageState extends State<GroupsPage> {
     final inviteCode = (data['inviteCode'] as String?) ?? '';
     final memberCount = ((data['memberUids'] as List?) ?? const []).length;
     final isSelected = doc.id == widget.activeGroupId;
+    final isOwner = data['ownerUid'] == widget.user.uid;
     final accent = AppColors.accentForCategory(category.id);
     final soft = AppColors.softForCategory(category.id);
 
@@ -811,19 +864,36 @@ class _GroupsPageState extends State<GroupsPage> {
                         ),
                       ),
                     )
-                  else if (inviteCode.isNotEmpty)
+                  else if (!isOwner && inviteCode.isNotEmpty)
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       tooltip: 'Davet kodunu paylaş',
-                      onPressed: () {
-                        SharePlus.instance.share(
-                          ShareParams(
-                            text:
-                                'Sıra Kimde? "$groupName" (${category.label}) ekibine katıl! Davet kodu: $inviteCode',
-                          ),
-                        );
-                      },
+                      onPressed: () =>
+                          _shareInviteCode(groupName, category, inviteCode),
                       icon: Icon(Icons.share_rounded, size: 18, color: accent),
+                    ),
+                  if (isOwner)
+                    PopupMenuButton<String>(
+                      tooltip: 'Grup seçenekleri',
+                      onSelected: (value) {
+                        if (value == 'share') {
+                          _shareInviteCode(groupName, category, inviteCode);
+                        } else if (value == 'delete') {
+                          _confirmDeleteGroup(doc.id, groupName);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        if (inviteCode.isNotEmpty)
+                          const PopupMenuItem(
+                            value: 'share',
+                            child: Text('Davet kodunu paylaş'),
+                          ),
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Grubu kalıcı sil'),
+                        ),
+                      ],
+                      icon: Icon(Icons.more_vert_rounded, color: accent),
                     ),
                 ],
               ),

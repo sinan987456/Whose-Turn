@@ -24,7 +24,7 @@ subprojects {
             finalizeDsl { extension ->
                 extension.compileSdk = 37
                 extension.buildToolsVersion = "36.0.0"
-                extension.ndkVersion = "30.0.16248370"
+                extension.ndkVersion = "28.2.13676358"
             }
         }
     }
@@ -33,7 +33,7 @@ subprojects {
             finalizeDsl { extension ->
                 extension.compileSdk = 37
                 extension.buildToolsVersion = "36.0.0"
-                extension.ndkVersion = "30.0.16248370"
+                extension.ndkVersion = "28.2.13676358"
             }
         }
     }

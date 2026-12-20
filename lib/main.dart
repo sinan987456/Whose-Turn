@@ -1320,7 +1320,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _showEditTaskDialog(Task task) async {
     var effort = task.effortPoints.clamp(1, 5);
     var category = task.category;
-    final noteCtrl = TextEditingController(text: task.note);
+    var updatedNote = task.note;
     const categories = ['Genel', 'Ev İşi', 'Proje', 'Alışveriş'];
 
     final saved = await showDialog<bool>(
@@ -1363,13 +1363,14 @@ class _HomePageState extends State<HomePage> {
                   },
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: noteCtrl,
+                TextFormField(
+                  initialValue: task.note,
                   maxLines: 2,
                   decoration: const InputDecoration(
                     labelText: 'Görev Notu',
                     hintText: 'Örn. Sadece haftada iki kez',
                   ),
+                  onChanged: (value) => updatedNote = value,
                 ),
               ],
             ),
@@ -1387,14 +1388,12 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
-    final updatedNote = noteCtrl.text.trim();
-    noteCtrl.dispose();
     if (saved == true) {
       _ctrl.updateTaskDetails(
         task,
         effortPoints: effort,
         category: category,
-        note: updatedNote,
+        note: updatedNote.trim(),
       );
     }
   }

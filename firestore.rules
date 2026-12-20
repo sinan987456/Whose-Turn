@@ -96,7 +96,7 @@ service cloud.firestore {
             && request.resource.data.rating is int
             && request.resource.data.rating >= 1
             && request.resource.data.rating <= 5;
-          allow delete: if false;
+          allow delete: if isGroupOwner(groupId);
         }
       }
 
@@ -135,7 +135,7 @@ service cloud.firestore {
             && request.resource.data.rating is int
             && request.resource.data.rating >= 1
             && request.resource.data.rating <= 5;
-          allow delete: if false;
+          allow delete: if isGroupOwner(groupId);
         }
       }
     }

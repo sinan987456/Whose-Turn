@@ -1169,6 +1169,71 @@ class GroupService {
     await batch.commit();
   }
 
+  Future<void> deleteGroup({
+    required User user,
+    required String groupId,
+  }) async {
+    final groupRef = _groups.doc(groupId);
+    final groupSnapshot = await groupRef.get();
+    if (!groupSnapshot.exists) {
+      throw GroupServiceError('Grup bulunamadı.');
+    }
+
+    final groupData = groupSnapshot.data() as Map<String, dynamic>? ?? const {};
+    if (groupData['ownerUid'] != user.uid) {
+      throw GroupServiceError('Grubu yalnızca sahibi kalıcı olarak silebilir.');
+    }
+
+    await _deleteStorageContents(_storage.ref('groups/$groupId/proofs'));
+
+    final members = await groupRef.collection('members').get();
+    for (final member in members.docs) {
+      await _deleteCollectionContents(member.reference.collection('ratings'));
+    }
+
+    final history = await groupRef.collection('history').get();
+    for (final entry in history.docs) {
+      await _deleteCollectionContents(entry.reference.collection('reviews'));
+    }
+
+    await _deleteCollectionContents(groupRef.collection('members'));
+    await _deleteCollectionContents(groupRef.collection('tasks'));
+    await _deleteCollectionContents(groupRef.collection('history'));
+    await groupRef.delete();
+  }
+
+  Future<void> _deleteCollectionContents(
+    CollectionReference<Map<String, dynamic>> collection,
+  ) async {
+    while (true) {
+      final page = await collection.limit(400).get();
+      if (page.docs.isEmpty) return;
+
+      final batch = _firestore.batch();
+      for (final doc in page.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
+  }
+
+  Future<void> _deleteStorageContents(Reference directory) async {
+    final ListResult result;
+    try {
+      result = await directory.listAll();
+    } on FirebaseException catch (error) {
+      if (error.code == 'object-not-found') return;
+      rethrow;
+    }
+
+    for (final item in result.items) {
+      await item.delete();
+    }
+    for (final prefix in result.prefixes) {
+      await _deleteStorageContents(prefix);
+    }
+  }
+
   Future<void> rateMember({
     required User user,
     required String groupId,

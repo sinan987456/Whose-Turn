@@ -11,7 +11,7 @@ android {
     namespace = "com.example.sira_kimde"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
-    ndkVersion = "30.0.16248370"
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

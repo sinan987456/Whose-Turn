@@ -1,5 +1,15 @@
 {
   "projects": {
     "default": "whose-turn-90bfc"
-  }
+  },
+  "targets": {
+    "whose-turn-90bfc": {
+      "storage": {
+        "main": [
+          "whose-turn-90bfc.firebasestorage.app"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }
