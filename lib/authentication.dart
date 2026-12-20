@@ -2,7 +2,15 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_theme.dart';
+
 typedef EmailPasswordAction = Future<void> Function(
+  String email,
+  String password,
+);
+
+typedef RegisterWithNameAction = Future<void> Function(
+  String displayName,
   String email,
   String password,
 );
@@ -33,10 +41,16 @@ String firebaseAuthErrorMessage(FirebaseAuthException error) {
 }
 
 class AuthPage extends StatefulWidget {
-  const AuthPage({required this.onSignIn, required this.onRegister, super.key});
+  const AuthPage({
+    required this.onSignIn,
+    required this.onRegister,
+    this.onRegisterWithName,
+    super.key,
+  });
 
   final EmailPasswordAction onSignIn;
   final EmailPasswordAction onRegister;
+  final RegisterWithNameAction? onRegisterWithName;
 
   @override
   State<AuthPage> createState() => _AuthPageState();
@@ -44,15 +58,18 @@ class AuthPage extends StatefulWidget {
 
 class _AuthPageState extends State<AuthPage> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isRegistering = false;
   bool _isPasswordVisible = false;
   bool _isSubmitting = false;
+  bool _kvkkAccepted = false;
   String? _errorMessage;
 
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -60,6 +77,12 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_isRegistering && !_kvkkAccepted) {
+      setState(() {
+        _errorMessage = 'Kayıt olmak için KVKK onayını işaretlemelisiniz.';
+      });
+      return;
+    }
 
     setState(() {
       _isSubmitting = true;
@@ -67,8 +90,23 @@ class _AuthPageState extends State<AuthPage> {
     });
 
     try {
-      final action = _isRegistering ? widget.onRegister : widget.onSignIn;
-      await action(_emailController.text.trim(), _passwordController.text);
+      final email = _emailController.text.trim();
+      if (_isRegistering && widget.onRegisterWithName != null) {
+        final rawName = _nameController.text.trim();
+        final fallbackRaw = email.contains('@') ? email.split('@').first : 'Üye';
+        final fallback = fallbackRaw.isNotEmpty
+            ? '${fallbackRaw[0].toUpperCase()}${fallbackRaw.substring(1)}'
+            : 'Üye';
+        final displayName = rawName.isNotEmpty ? rawName : fallback;
+        await widget.onRegisterWithName!(
+          displayName,
+          email,
+          _passwordController.text,
+        );
+      } else {
+        final action = _isRegistering ? widget.onRegister : widget.onSignIn;
+        await action(email, _passwordController.text);
+      }
     } on FirebaseAuthException catch (error) {
       if (mounted) {
         setState(() => _errorMessage = firebaseAuthErrorMessage(error));
@@ -88,138 +126,300 @@ class _AuthPageState extends State<AuthPage> {
   void _toggleMode() {
     setState(() {
       _isRegistering = !_isRegistering;
+      _kvkkAccepted = false;
       _errorMessage = null;
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final dark = isDarkMode(context);
     return Scaffold(
+      backgroundColor: AppColors.bg(context),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: 430),
               child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(
-                      Icons.swap_horiz_rounded,
-                      size: 52,
-                      color: Color(0xFFB7ADFF),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Sıra Kimde?',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _isRegistering ? 'Hesap oluştur' : 'Hesabına giriş yap',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: .7),
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                    TextFormField(
-                      key: const Key('auth-email'),
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.email],
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'E-posta',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.email_outlined),
-                      ),
-                      validator: (value) {
-                        final email = value?.trim() ?? '';
-                        if (email.isEmpty) return 'E-posta adresini girin.';
-                        if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                            .hasMatch(email)) {
-                          return 'Geçerli bir e-posta adresi girin.';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const Key('auth-password'),
-                      controller: _passwordController,
-                      obscureText: !_isPasswordVisible,
-                      autofillHints: [
-                        _isRegistering
-                            ? AutofillHints.newPassword
-                            : AutofillHints.password,
-                      ],
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _submit(),
-                      decoration: InputDecoration(
-                        labelText: 'Şifre',
-                        border: const OutlineInputBorder(),
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: IconButton(
-                          tooltip: _isPasswordVisible
-                              ? 'Şifreyi gizle'
-                              : 'Şifreyi göster',
-                          onPressed: () => setState(
-                            () => _isPasswordVisible = !_isPasswordVisible,
-                          ),
-                          icon: Icon(
-                            _isPasswordVisible
-                                ? Icons.visibility_off
-                                : Icons.visibility,
-                          ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton.filledTonal(
+                        key: const Key('auth-theme-toggle'),
+                        tooltip: dark ? 'Aydınlık Mod' : 'Koyu Mod',
+                        onPressed: toggleAppThemeMode,
+                        icon: Icon(
+                          dark
+                              ? Icons.light_mode_rounded
+                              : Icons.dark_mode_rounded,
                         ),
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Şifrenizi girin.';
-                        }
-                        if (_isRegistering && value.length < 6) {
-                          return 'Şifre en az 6 karakter olmalı.';
-                        }
-                        return null;
-                      },
                     ),
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        _errorMessage!,
-                        key: const Key('auth-error'),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                        textAlign: TextAlign.center,
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        gradient: AppColors.magentaGradient,
+                        borderRadius: BorderRadius.circular(26),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.magenta.withValues(alpha: .28),
+                            blurRadius: 24,
+                            offset: const Offset(0, 12),
+                          ),
+                        ],
                       ),
-                    ],
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      key: const Key('auth-submit'),
-                      onPressed: _isSubmitting ? null : _submit,
-                      child: _isSubmitting
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(_isRegistering ? 'Kayıt ol' : 'Giriş yap'),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: .18),
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: const Icon(
+                              Icons.swap_horiz_rounded,
+                              size: 32,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Sıra Kimde?',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.4,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Ortak görevleri adil paylaş, kolay takip et.',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: Colors.white.withValues(alpha: .88),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    TextButton(
-                      key: const Key('auth-mode-toggle'),
-                      onPressed: _isSubmitting ? null : _toggleMode,
-                      child: Text(
-                        _isRegistering
-                            ? 'Zaten hesabın var mı? Giriş yap'
-                            : 'Hesabın yok mu? Kayıt ol',
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: AppColors.card(context),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: AppColors.stroke(context)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: .06),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            _isRegistering ? 'Yeni Hesap Oluştur' : 'Tekrar Hoş Geldin',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink(context),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _isRegistering
+                                ? 'Ev veya ekip grubuna katılmak için bilgilerini gir.'
+                                : 'Devam etmek için hesabına giriş yap.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.inkSecondary(context),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          if (_isRegistering) ...[
+                            TextFormField(
+                              key: const Key('auth-display-name'),
+                              controller: _nameController,
+                              textCapitalization: TextCapitalization.words,
+                              autofillHints: const [AutofillHints.name],
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'Ad Soyad (ör. Emre)',
+                                prefixIcon: Icon(Icons.person_outline_rounded),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                          TextFormField(
+                            key: const Key('auth-email'),
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.email],
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(
+                              labelText: 'E-posta',
+                              prefixIcon: Icon(Icons.email_outlined),
+                            ),
+                            validator: (value) {
+                              final email = value?.trim() ?? '';
+                              if (email.isEmpty) return 'E-posta adresini girin.';
+                              if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                  .hasMatch(email)) {
+                                return 'Geçerli bir e-posta adresi girin.';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            key: const Key('auth-password'),
+                            controller: _passwordController,
+                            obscureText: !_isPasswordVisible,
+                            autofillHints: [
+                              _isRegistering
+                                  ? AutofillHints.newPassword
+                                  : AutofillHints.password,
+                            ],
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => _submit(),
+                            decoration: InputDecoration(
+                              labelText: 'Şifre',
+                              prefixIcon: const Icon(Icons.lock_outline),
+                              suffixIcon: IconButton(
+                                tooltip: _isPasswordVisible
+                                    ? 'Şifreyi gizle'
+                                    : 'Şifreyi göster',
+                                onPressed: () => setState(
+                                  () => _isPasswordVisible = !_isPasswordVisible,
+                                ),
+                                icon: Icon(
+                                  _isPasswordVisible
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                ),
+                              ),
+                            ),
+                            validator: (value) {
+                              if (value == null || value.isEmpty) {
+                                return 'Şifrenizi girin.';
+                              }
+                              if (_isRegistering && value.length < 6) {
+                                return 'Şifre en az 6 karakter olmalı.';
+                              }
+                              return null;
+                            },
+                          ),
+                          if (_isRegistering) ...[
+                            const SizedBox(height: 14),
+                            Material(
+                              color: AppColors.muted(context),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                side: BorderSide(
+                                  color: AppColors.stroke(context),
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                child: CheckboxListTile(
+                                  key: const Key('auth-kvkk-checkbox'),
+                                  value: _kvkkAccepted,
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  onChanged: _isSubmitting
+                                      ? null
+                                      : (val) => setState(() {
+                                            _kvkkAccepted = val ?? false;
+                                            if (_kvkkAccepted) {
+                                              _errorMessage = null;
+                                            }
+                                          }),
+                                  title: Text(
+                                    'KVKK Aydınlatma Metni: Yapay zeka puanlamasında yalnızca anonim kimlik ve görev verileri işlenir; kanıt fotoğrafları 7 gün sonra otomatik silinir.',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.inkSecondary(context),
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (_errorMessage != null) ...[
+                            const SizedBox(height: 14),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.dangerSoft,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                _errorMessage!,
+                                key: const Key('auth-error'),
+                                style: const TextStyle(
+                                  color: AppColors.danger,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          SizedBox(
+                            height: 50,
+                            child: FilledButton(
+                              key: const Key('auth-submit'),
+                              onPressed: _isSubmitting ? null : _submit,
+                              child: _isSubmitting
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      _isRegistering ? 'Kayıt ol' : 'Giriş yap',
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            key: const Key('auth-mode-toggle'),
+                            onPressed: _isSubmitting ? null : _toggleMode,
+                            child: Text(
+                              _isRegistering
+                                  ? 'Zaten hesabın var mı? Giriş yap'
+                                  : 'Hesabın yok mu? Kayıt ol',
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

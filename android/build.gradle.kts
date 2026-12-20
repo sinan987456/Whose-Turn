@@ -1,3 +1,6 @@
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
+
 allprojects {
     repositories {
         google()
@@ -14,6 +17,26 @@ rootProject.layout.buildDirectory.value(newBuildDir)
 subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
+}
+subprojects {
+    pluginManager.withPlugin("com.android.application") {
+        extensions.configure<ApplicationAndroidComponentsExtension> {
+            finalizeDsl { extension ->
+                extension.compileSdk = 37
+                extension.buildToolsVersion = "36.0.0"
+                extension.ndkVersion = "30.0.16248370"
+            }
+        }
+    }
+    pluginManager.withPlugin("com.android.library") {
+        extensions.configure<LibraryAndroidComponentsExtension> {
+            finalizeDsl { extension ->
+                extension.compileSdk = 37
+                extension.buildToolsVersion = "36.0.0"
+                extension.ndkVersion = "30.0.16248370"
+            }
+        }
+    }
 }
 subprojects {
     project.evaluationDependsOn(":app")

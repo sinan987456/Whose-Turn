@@ -10,5 +10,9 @@ void main() {
     expect(suggestTaskEffort('Mutfağı temizle'), 4);
     expect(suggestTaskEffort('Clean kitchen'), 4);
     expect(suggestTaskEffort('Derinlemesine temizlik'), 5);
+    expect(suggestTaskEffort('Toplantı notlarını özetle'), 1);
+    expect(suggestTaskEffort('Sunum slaytlarını kontrol et'), 2);
+    expect(suggestTaskEffort('UI/UX tasarım ve araştırma'), 4);
+    expect(suggestTaskEffort('Backend API entegrasyon'), 5);
   });
 }
