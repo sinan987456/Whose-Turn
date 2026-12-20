@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_localization.dart';
 import 'app_theme.dart';
 
 typedef EmailPasswordAction = Future<void> Function(
@@ -93,7 +94,9 @@ class _AuthPageState extends State<AuthPage> {
       final email = _emailController.text.trim();
       if (_isRegistering && widget.onRegisterWithName != null) {
         final rawName = _nameController.text.trim();
-        final fallbackRaw = email.contains('@') ? email.split('@').first : 'Üye';
+        final fallbackRaw = email.contains('@')
+            ? email.split('@').first
+            : 'Üye';
         final fallback = fallbackRaw.isNotEmpty
             ? '${fallbackRaw[0].toUpperCase()}${fallbackRaw.substring(1)}'
             : 'Üye';
@@ -149,15 +152,23 @@ class _AuthPageState extends State<AuthPage> {
                   children: [
                     Align(
                       alignment: Alignment.centerRight,
-                      child: IconButton.filledTonal(
-                        key: const Key('auth-theme-toggle'),
-                        tooltip: dark ? 'Aydınlık Mod' : 'Koyu Mod',
-                        onPressed: toggleAppThemeMode,
-                        icon: Icon(
-                          dark
-                              ? Icons.light_mode_rounded
-                              : Icons.dark_mode_rounded,
-                        ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          const LanguagePickerButton(),
+                          IconButton.filledTonal(
+                            key: const Key('auth-theme-toggle'),
+                            tooltip: context.tr(
+                              dark ? 'Aydınlık Mod' : 'Koyu Mod',
+                            ),
+                            onPressed: toggleAppThemeMode,
+                            icon: Icon(
+                              dark
+                                  ? Icons.light_mode_rounded
+                                  : Icons.dark_mode_rounded,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -205,7 +216,9 @@ class _AuthPageState extends State<AuthPage> {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  'Ortak görevleri adil paylaş, kolay takip et.',
+                                  context.tr(
+                                    'Ortak görevleri adil paylaş, kolay takip et.',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     color: Colors.white.withValues(alpha: .88),
@@ -236,7 +249,11 @@ class _AuthPageState extends State<AuthPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            _isRegistering ? 'Yeni Hesap Oluştur' : 'Tekrar Hoş Geldin',
+                            context.tr(
+                              _isRegistering
+                                  ? 'Yeni Hesap Oluştur'
+                                  : 'Tekrar Hoş Geldin',
+                            ),
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w800,
@@ -245,9 +262,11 @@ class _AuthPageState extends State<AuthPage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            _isRegistering
-                                ? 'Ev veya ekip grubuna katılmak için bilgilerini gir.'
-                                : 'Devam etmek için hesabına giriş yap.',
+                            context.tr(
+                              _isRegistering
+                                  ? 'Ev veya ekip grubuna katılmak için bilgilerini gir.'
+                                  : 'Devam etmek için hesabına giriş yap.',
+                            ),
                             style: TextStyle(
                               fontSize: 13,
                               color: AppColors.inkSecondary(context),
@@ -261,9 +280,11 @@ class _AuthPageState extends State<AuthPage> {
                               textCapitalization: TextCapitalization.words,
                               autofillHints: const [AutofillHints.name],
                               textInputAction: TextInputAction.next,
-                              decoration: const InputDecoration(
-                                labelText: 'Ad Soyad (ör. Emre)',
-                                prefixIcon: Icon(Icons.person_outline_rounded),
+                              decoration: InputDecoration(
+                                labelText: context.tr('Ad Soyad (ör. Emre)'),
+                                prefixIcon: const Icon(
+                                  Icons.person_outline_rounded,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 14),
@@ -274,16 +295,20 @@ class _AuthPageState extends State<AuthPage> {
                             keyboardType: TextInputType.emailAddress,
                             autofillHints: const [AutofillHints.email],
                             textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'E-posta',
-                              prefixIcon: Icon(Icons.email_outlined),
+                            decoration: InputDecoration(
+                              labelText: context.tr('E-posta'),
+                              prefixIcon: const Icon(Icons.email_outlined),
                             ),
                             validator: (value) {
                               final email = value?.trim() ?? '';
-                              if (email.isEmpty) return 'E-posta adresini girin.';
+                              if (email.isEmpty) {
+                                return context.tr('E-posta adresini girin.');
+                              }
                               if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
                                   .hasMatch(email)) {
-                                return 'Geçerli bir e-posta adresi girin.';
+                                return context.tr(
+                                  'Geçerli bir e-posta adresi girin.',
+                                );
                               }
                               return null;
                             },
@@ -301,14 +326,17 @@ class _AuthPageState extends State<AuthPage> {
                             textInputAction: TextInputAction.done,
                             onFieldSubmitted: (_) => _submit(),
                             decoration: InputDecoration(
-                              labelText: 'Şifre',
+                              labelText: context.tr('Şifre'),
                               prefixIcon: const Icon(Icons.lock_outline),
                               suffixIcon: IconButton(
-                                tooltip: _isPasswordVisible
-                                    ? 'Şifreyi gizle'
-                                    : 'Şifreyi göster',
+                                tooltip: context.tr(
+                                  _isPasswordVisible
+                                      ? 'Şifreyi gizle'
+                                      : 'Şifreyi göster',
+                                ),
                                 onPressed: () => setState(
-                                  () => _isPasswordVisible = !_isPasswordVisible,
+                                  () =>
+                                      _isPasswordVisible = !_isPasswordVisible,
                                 ),
                                 icon: Icon(
                                   _isPasswordVisible
@@ -319,10 +347,12 @@ class _AuthPageState extends State<AuthPage> {
                             ),
                             validator: (value) {
                               if (value == null || value.isEmpty) {
-                                return 'Şifrenizi girin.';
+                                return context.tr('Şifrenizi girin.');
                               }
                               if (_isRegistering && value.length < 6) {
-                                return 'Şifre en az 6 karakter olmalı.';
+                                return context.tr(
+                                  'Şifre en az 6 karakter olmalı.',
+                                );
                               }
                               return null;
                             },
@@ -352,13 +382,15 @@ class _AuthPageState extends State<AuthPage> {
                                   onChanged: _isSubmitting
                                       ? null
                                       : (val) => setState(() {
-                                            _kvkkAccepted = val ?? false;
-                                            if (_kvkkAccepted) {
-                                              _errorMessage = null;
-                                            }
-                                          }),
+                                          _kvkkAccepted = val ?? false;
+                                          if (_kvkkAccepted) {
+                                            _errorMessage = null;
+                                          }
+                                        }),
                                   title: Text(
-                                    'KVKK Aydınlatma Metni: Yapay zeka puanlamasında yalnızca anonim kimlik ve görev verileri işlenir; kanıt fotoğrafları 7 gün sonra otomatik silinir.',
+                                    context.tr(
+                                      'KVKK Aydınlatma Metni: Yapay zeka puanlamasında yalnızca anonim kimlik ve görev verileri işlenir; kanıt fotoğrafları 7 gün sonra otomatik silinir.',
+                                    ),
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       color: AppColors.inkSecondary(context),
@@ -378,7 +410,7 @@ class _AuthPageState extends State<AuthPage> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
-                                _errorMessage!,
+                                context.tr(_errorMessage!),
                                 key: const Key('auth-error'),
                                 style: const TextStyle(
                                   color: AppColors.danger,
@@ -405,7 +437,11 @@ class _AuthPageState extends State<AuthPage> {
                                       ),
                                     )
                                   : Text(
-                                      _isRegistering ? 'Kayıt ol' : 'Giriş yap',
+                                      context.tr(
+                                        _isRegistering
+                                            ? 'Kayıt ol'
+                                            : 'Giriş yap',
+                                      ),
                                     ),
                             ),
                           ),
@@ -414,9 +450,11 @@ class _AuthPageState extends State<AuthPage> {
                             key: const Key('auth-mode-toggle'),
                             onPressed: _isSubmitting ? null : _toggleMode,
                             child: Text(
-                              _isRegistering
-                                  ? 'Zaten hesabın var mı? Giriş yap'
-                                  : 'Hesabın yok mu? Kayıt ol',
+                              context.tr(
+                                _isRegistering
+                                    ? 'Zaten hesabın var mı? Giriş yap'
+                                    : 'Hesabın yok mu? Kayıt ol',
+                              ),
                             ),
                           ),
                         ],

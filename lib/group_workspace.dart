@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'app_localization.dart';
 import 'app_theme.dart';
 import 'availability.dart';
 import 'availability_card.dart';
@@ -58,14 +59,18 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+      SnackBar(
+        content: Text(context.tr(msg)),
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 
   void _ensureMemberInitialized(GroupSyncState state) {
     if (_ensuredGroupId == widget.groupId) return;
     _ensuredGroupId = widget.groupId;
-    final hasDoc = state.memberProfiles.containsKey(widget.user.uid) &&
+    final hasDoc =
+        state.memberProfiles.containsKey(widget.user.uid) &&
         state.memberProfiles[widget.user.uid]?.containsKey('availability') ==
             true;
     if (!hasDoc) {
@@ -248,10 +253,8 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
   }) async {
     final result = await showDialog<_PeerReviewResult>(
       context: context,
-      builder: (_) => _PeerReviewDialog(
-        taskTitle: taskTitle,
-        performerName: performerName,
-      ),
+      builder: (_) =>
+          _PeerReviewDialog(taskTitle: taskTitle, performerName: performerName),
     );
     if (result == null || !mounted) return;
     try {
@@ -298,7 +301,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '$taskTitle · Değerlendirmeler',
+                      context.tr('$taskTitle · Değerlendirmeler'),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -306,9 +309,11 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     ),
                     const SizedBox(height: 12),
                     if (docs.isEmpty)
-                      const Expanded(
+                      Expanded(
                         child: Center(
-                          child: Text('Henüz akran değerlendirmesi yok.'),
+                          child: Text(
+                            context.tr('Henüz akran değerlendirmesi yok.'),
+                          ),
                         ),
                       )
                     else
@@ -321,7 +326,8 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                                 (docs[index].data() as Map<String, dynamic>?) ??
                                 const {};
                             final raterUid =
-                                data['reviewerUid']?.toString() ?? docs[index].id;
+                                data['reviewerUid']?.toString() ??
+                                docs[index].id;
                             final raterName = memberNames[raterUid] ?? 'Üye';
                             final rating =
                                 (data['rating'] as num?)?.toInt() ?? 0;
@@ -370,7 +376,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                                           for (final tag in tags)
                                             Chip(
                                               label: Text(
-                                                tag,
+                                                context.tr(tag),
                                                 style: const TextStyle(
                                                   fontSize: 11,
                                                 ),
@@ -414,7 +420,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
           alignment: Alignment.center,
           padding: const EdgeInsets.all(16),
           child: Text(
-            message,
+            context.tr(message),
             style: const TextStyle(color: AppColors.textSecondary),
           ),
         );
@@ -461,7 +467,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                 children: [
                   Expanded(
                     child: Text(
-                      '$title · Fotoğraf Kanıtı',
+                      ctx.tr('$title · Fotoğraf Kanıtı'),
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -555,13 +561,15 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Grup Davet Kodu'),
+          title: Text(context.tr('Grup Davet Kodu')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${state.groupName} grubuna katılmak için bu kodu paylaş:',
+                context.tr(
+                  '${state.groupName} grubuna katılmak için bu kodu paylaş:',
+                ),
               ),
               const SizedBox(height: 12),
               SelectableText(
@@ -585,26 +593,28 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                 );
                 _showMsg('Yeni davet kodu oluşturuldu: $newCode');
               },
-              child: const Text('Yenile'),
+              child: Text(ctx.tr('Yenile')),
             ),
             TextButton(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: code));
                 _showMsg('Davet kodu kopyalandı.');
               },
-              child: const Text('Kopyala'),
+              child: Text(ctx.tr('Kopyala')),
             ),
             FilledButton.icon(
               onPressed: () {
                 SharePlus.instance.share(
                   ShareParams(
-                    text:
-                        'Sıra Kimde? "${state.groupName}" grubuna katıl! Davet kodu: $code',
+                    text: context.tr(
+                      'Sıra Kimde? "{group}" grubuna katıl! Davet kodu: {code}',
+                      {'group': state.groupName, 'code': code},
+                    ),
                   ),
                 );
               },
               icon: const Icon(Icons.share_rounded, size: 18),
-              label: const Text('Paylaş'),
+              label: Text(ctx.tr('Paylaş')),
             ),
           ],
         ),
@@ -639,16 +649,16 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Geçmişi Temizle'),
-        content: const Text('Tüm tamamlanan görev geçmişi silinsin mi?'),
+        title: Text(ctx.tr('Geçmişi Temizle')),
+        content: Text(ctx.tr('Tüm tamamlanan görev geçmişi silinsin mi?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('İptal'),
+            child: Text(ctx.tr('İptal')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Temizle'),
+            child: Text(ctx.tr('Temizle')),
           ),
         ],
       ),
@@ -667,16 +677,16 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Gruptan Ayrıl'),
-        content: Text('"$groupName" grubundan ayrılmak istiyor musun?'),
+        title: Text(ctx.tr('Gruptan Ayrıl')),
+        content: Text(ctx.tr('"$groupName" grubundan ayrılmak istiyor musun?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('İptal'),
+            child: Text(ctx.tr('İptal')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Ayrıl'),
+            child: Text(ctx.tr('Ayrıl')),
           ),
         ],
       ),
@@ -698,22 +708,24 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
     final updated = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Gemini AI API Anahtarı'),
+        title: Text(ctx.tr('Gemini AI API Anahtarı')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Gemini 2.5 Flash ile yapay zeka memnuniyet analizi ve akıllı zorluk sınıflandırması için Google AI Studio anahtarını girebilirsin. Boş bırakırsan deterministik motor kullanılır.',
+            Text(
+              ctx.tr(
+                'Gemini 2.5 Flash ile yapay zeka memnuniyet analizi ve akıllı zorluk sınıflandırması için Google AI Studio anahtarını girebilirsin. Boş bırakırsan deterministik motor kullanılır.',
+              ),
               style: TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: ctrl,
               obscureText: true,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'GEMINI_API_KEY',
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
               ),
             ),
           ],
@@ -721,11 +733,11 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('İptal'),
+            child: Text(ctx.tr('İptal')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Kaydet'),
+            child: Text(ctx.tr('Kaydet')),
           ),
         ],
       ),
@@ -736,13 +748,15 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
     setState(() {});
     _showMsg(
       updated.isEmpty
-          ? 'Gemini API anahtarı temizlendi; deterministik motor aktif.'
-          : 'Gemini AI anahtarı kaydedildi.',
+          ? context.tr(
+              'Gemini API anahtarı temizlendi; deterministik motor aktif.',
+            )
+          : context.tr('Gemini AI anahtarı kaydedildi.'),
     );
   }
 
   String _timeLabel(Object? rawTimestamp) {
-    if (rawTimestamp is! Timestamp) return 'Az önce';
+    if (rawTimestamp is! Timestamp) return context.tr('Az önce');
     final time = rawTimestamp.toDate();
     final hour = time.hour.toString().padLeft(2, '0');
     final minute = time.minute.toString().padLeft(2, '0');
@@ -755,7 +769,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
       stream: _service.watchGroup(widget.groupId),
       builder: (context, groupSnap) {
         if (groupSnap.hasError) {
-          return Center(child: Text('Grup yüklenemedi: ${groupSnap.error}'));
+          return Center(
+            child: Text(context.tr('Grup yüklenemedi: ${groupSnap.error}')),
+          );
         }
         if (!groupSnap.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -767,11 +783,11 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Bu grup artık mevcut değil.'),
+                Text(context.tr('Bu grup artık mevcut değil.')),
                 const SizedBox(height: 12),
                 FilledButton(
                   onPressed: widget.onExitGroupMode,
-                  child: const Text('Gruplara Dön'),
+                  child: Text(context.tr('Gruplara Dön')),
                 ),
               ],
             ),
@@ -885,7 +901,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
       children: [
         Text(
-          'Arama Sonuçları ($total)',
+          context.tr('Arama Sonuçları ($total)'),
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w900,
@@ -898,7 +914,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                '"$q" ile eşleşen görev, üye, Kullanıcı ID veya geçmiş kaydı bulunamadı.',
+                context.tr(
+                  '"$q" ile eşleşen görev, üye, Kullanıcı ID veya geçmiş kaydı bulunamadı.',
+                ),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.inkSecondary(context)),
               ),
@@ -907,7 +925,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
         else ...[
           if (matchedTasks.isNotEmpty) ...[
             Text(
-              'Görevler (${matchedTasks.length})',
+              context.tr('Görevler (${matchedTasks.length})'),
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -920,7 +938,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
           ],
           if (matchedMemberUids.isNotEmpty) ...[
             Text(
-              'Üyeler (${matchedMemberUids.length})',
+              context.tr('Üyeler (${matchedMemberUids.length})'),
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -955,7 +973,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                   subtitle: Text(
-                    '${state.memberProfiles[uid]?['role'] ?? 'Üye'} · ID: ${_memberCodeFor(state, uid)}',
+                    context.tr(
+                      '${context.tr(state.memberProfiles[uid]?['role']?.toString() ?? 'Üye')} · ID: ${_memberCodeFor(state, uid)}',
+                    ),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                 ),
@@ -964,7 +984,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
           ],
           if (matchedHistory.isNotEmpty) ...[
             Text(
-              'Geçmiş (${matchedHistory.length})',
+              context.tr('Geçmiş (${matchedHistory.length})'),
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -1013,37 +1033,52 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
 
     final slides = <SuperAppPromoSlide>[
       SuperAppPromoSlide(
-        badge: '${state.category.label.toUpperCase()} · ${state.groupName.toUpperCase()}',
-        title: mySpotlightTask != null
-            ? 'Sıradaki görevin:\n$sTitle'
-            : '${state.groupName} ekibinde\nsıra sende görev yok!',
+        badge:
+            '${context.tr(state.category.label).toUpperCase()} · ${state.groupName.toUpperCase()}',
+        title: context.tr(
+          mySpotlightTask != null
+              ? 'Sıradaki görevin:\n${context.tr(sTitle)}'
+              : '${state.groupName} ekibinde\nsıra sende görev yok!',
+        ),
         subtitle: mySpotlightTask != null
-            ? '${effortDifficultyLabel(sEffort)} ($sEffort efor) · Dokun ve tamamla'
-            : '${state.memberUids.length} üye · ${history.length} tamamlanan görev',
-        ctaLabel: mySpotlightTask != null ? 'Tamamla ✓' : 'Görev Ekle',
+            ? context.tr(
+                '${effortDifficultyLabel(sEffort)} ($sEffort efor) · Dokun ve tamamla',
+              )
+            : context.tr(
+                '${state.memberUids.length} üye · ${history.length} tamamlanan görev',
+              ),
+        ctaLabel: context.tr(
+          mySpotlightTask != null ? 'Tamamla ✓' : 'Görev Ekle',
+        ),
         icon: state.category.icon,
         gradient: AppColors.magentaGradient,
         onTap: mySpotlightTask == null || _uploadingTask
             ? openAddTaskDialog
             : () => _completeTask(
-                  state: state,
-                  taskId: mySpotlightTask.id,
-                  title: sTitle,
-                  effort: sEffort,
-                  mode: sMode,
-                  preferredSlot: sSlot,
-                  assignedName: myName,
-                ),
+                state: state,
+                taskId: mySpotlightTask.id,
+                title: sTitle,
+                effort: sEffort,
+                mode: sMode,
+                preferredSlot: sSlot,
+                assignedName: myName,
+              ),
       ),
       SuperAppPromoSlide(
-        badge: 'ADALET & PERFORMANS',
-        title: reminders.isNotEmpty
-            ? '${reminders.length} bekleyen bildirim var'
-            : 'Ekip yükü ve yıldız puanları canlı',
-        subtitle: reminders.isNotEmpty
-            ? '24 saati aşan değerlendirmeleri ve aktif sıraları gör'
-            : 'Gemini AI + 7 gün kanıt + KVKK koruması',
-        ctaLabel: reminders.isNotEmpty ? 'Hatırlatmalar →' : 'Adalet Panosu →',
+        badge: context.tr('ADALET & PERFORMANS'),
+        title: context.tr(
+          reminders.isNotEmpty
+              ? '${reminders.length} bekleyen bildirim var'
+              : 'Ekip yükü ve yıldız puanları canlı',
+        ),
+        subtitle: context.tr(
+          reminders.isNotEmpty
+              ? '24 saati aşan değerlendirmeleri ve aktif sıraları gör'
+              : 'Gemini AI + 7 gün kanıt + KVKK koruması',
+        ),
+        ctaLabel: context.tr(
+          reminders.isNotEmpty ? 'Hatırlatmalar →' : 'Adalet Panosu →',
+        ),
         icon: reminders.isNotEmpty
             ? Icons.notifications_active_rounded
             : Icons.balance_rounded,
@@ -1098,7 +1133,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Hoş geldin, $myName!',
+                      context.tr('Hoş geldin, $myName!'),
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w900,
@@ -1107,7 +1142,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       ),
                     ),
                     Text(
-                      '${state.groupName} · ${state.memberUids.length} üye',
+                      context.tr(
+                        '${state.groupName} · ${state.memberUids.length} üye',
+                      ),
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -1122,7 +1159,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   Icons.more_horiz_rounded,
                   color: AppColors.ink(context),
                 ),
-                tooltip: 'Grup Seçenekleri',
+                tooltip: context.tr('Grup Seçenekleri'),
                 onSelected: (value) {
                   if (value == 'settings') {
                     _openGroupSettings(state);
@@ -1134,22 +1171,22 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     _leaveGroup(state.groupName);
                   }
                 },
-                itemBuilder: (_) => const [
+                itemBuilder: (menuContext) => [
                   PopupMenuItem(
                     value: 'settings',
-                    child: Text('Grup / Proje Ayarları'),
+                    child: Text(menuContext.tr('Grup / Proje Ayarları')),
                   ),
                   PopupMenuItem(
                     value: 'groups',
-                    child: Text('Grup veya Proje Değiştir'),
+                    child: Text(menuContext.tr('Grup veya Proje Değiştir')),
                   ),
                   PopupMenuItem(
                     value: 'demo',
-                    child: Text('Yerel demo moduna dön'),
+                    child: Text(menuContext.tr('Yerel demo moduna dön')),
                   ),
                   PopupMenuItem(
                     value: 'leave',
-                    child: Text('Gruptan ayrıl'),
+                    child: Text(menuContext.tr('Gruptan ayrıl')),
                   ),
                 ],
               ),
@@ -1160,7 +1197,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
         SuperAppPromoCarousel(slides: slides),
         const SizedBox(height: 18),
         SuperAppQuickGrid(
-          title: 'Hızlı Araçlar',
+          title: context.tr('Hızlı Araçlar'),
           actions: quickActions,
         ),
         const SizedBox(height: 18),
@@ -1179,7 +1216,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Görev Sırası (${filteredTasks.length})',
+                context.tr('Görev Sırası (${filteredTasks.length})'),
                 style: TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w900,
@@ -1188,7 +1225,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                 ),
               ),
               if (_uploadingTask)
-                const Row(
+                Row(
                   children: [
                     SizedBox(
                       width: 14,
@@ -1196,7 +1233,10 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                     SizedBox(width: 6),
-                    Text('Kaydediliyor...', style: TextStyle(fontSize: 12)),
+                    Text(
+                      context.tr('Kaydediliyor...'),
+                      style: TextStyle(fontSize: 12),
+                    ),
                   ],
                 ),
             ],
@@ -1209,19 +1249,19 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
           child: Row(
             children: [
               ChoiceChip(
-                label: const Text('Tümü'),
+                label: Text(context.tr('Tümü')),
                 selected: _taskFilter == 'all',
                 onSelected: (_) => setState(() => _taskFilter = 'all'),
               ),
               const SizedBox(width: 8),
               ChoiceChip(
-                label: const Text('Sıralı'),
+                label: Text(context.tr('Sıralı')),
                 selected: _taskFilter == 'turn',
                 onSelected: (_) => setState(() => _taskFilter = 'turn'),
               ),
               const SizedBox(width: 8),
               ChoiceChip(
-                label: const Text('Açık (Seçilebilir)'),
+                label: Text(context.tr('Açık (Seçilebilir)')),
                 selected: _taskFilter == 'open',
                 onSelected: (_) => setState(() => _taskFilter = 'open'),
               ),
@@ -1236,17 +1276,18 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      tasks.isEmpty
-                          ? 'Bu grupta henüz görev yok. Alttaki + butonundan yeni görev ekleyebilirsin.'
-                          : 'Seçili filtrede görev yok.',
+                      context.tr(
+                        tasks.isEmpty
+                            ? 'Bu grupta henüz görev yok. Alttaki + butonundan yeni görev ekleyebilirsin.'
+                            : 'Seçili filtrede görev yok.',
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   ),
                 )
               : Column(
                   children: [
-                    for (final doc in filteredTasks)
-                      _buildTaskCard(state, doc),
+                    for (final doc in filteredTasks) _buildTaskCard(state, doc),
                   ],
                 ),
         ),
@@ -1332,12 +1373,15 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
 
       final reviewerRatings = data['reviewerRatings'];
       final alreadyReviewed =
-          reviewerRatings is Map && reviewerRatings.containsKey(widget.user.uid);
+          reviewerRatings is Map &&
+          reviewerRatings.containsKey(widget.user.uid);
       if (alreadyReviewed) continue;
 
-      final completedAt =
-          data['completedAt'] is Timestamp ? (data['completedAt'] as Timestamp).toDate() : null;
-      final past24h = completedAt != null &&
+      final completedAt = data['completedAt'] is Timestamp
+          ? (data['completedAt'] as Timestamp).toDate()
+          : null;
+      final past24h =
+          completedAt != null &&
           now.difference(completedAt) >= const Duration(hours: 24);
       final performer = state.memberNames[uid] ?? 'Üye';
 
@@ -1381,7 +1425,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  'Hatırlatmalar (${reminders.length})',
+                  ctx.tr('Hatırlatmalar (${reminders.length})'),
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
@@ -1392,10 +1436,10 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
             ),
             const SizedBox(height: 12),
             if (reminders.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
                 child: Text(
-                  'Bekleyen sıra veya değerlendirme hatırlatman yok.',
+                  ctx.tr('Bekleyen sıra veya değerlendirme hatırlatman yok.'),
                   style: TextStyle(color: AppColors.textSecondary),
                 ),
               )
@@ -1412,11 +1456,11 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       child: ListTile(
                         leading: Icon(item.icon, color: AppColors.secondary),
                         title: Text(
-                          item.title,
+                          ctx.tr(item.title),
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         subtitle: Text(
-                          item.subtitle,
+                          ctx.tr(item.subtitle),
                           style: const TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -1427,16 +1471,18 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                                 onPressed: () {
                                   Navigator.pop(ctx);
                                   final hData =
-                                      (item.historyDoc!.data() as Map<String, dynamic>?) ??
+                                      (item.historyDoc!.data()
+                                          as Map<String, dynamic>?) ??
                                       const {};
                                   _openPeerReviewDialog(
                                     historyId: item.historyDoc!.id,
                                     taskTitle:
-                                        (hData['taskTitle'] as String?) ?? 'Görev',
+                                        (hData['taskTitle'] as String?) ??
+                                        'Görev',
                                     performerName: item.performerName ?? 'Üye',
                                   );
                                 },
-                                child: const Text('Puanla'),
+                                child: Text(context.tr('Puanla')),
                               )
                             : null,
                       ),
@@ -1452,7 +1498,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
 
   Widget _buildTaskCard(GroupSyncState state, QueryDocumentSnapshot doc) {
     final data = (doc.data() as Map<String, dynamic>?) ?? const {};
-    final title = (data['title'] as String?) ?? 'Görev';
+    final title = (data['title'] as String?) ?? context.tr('Görev');
     final effort = ((data['effortPoints'] as num?)?.toInt() ?? 1).clamp(1, 5);
     final mode = (data['mode'] as String?) ?? 'turn';
     final preferredSlot = (data['preferredSlot'] as String?) ?? 'Herhangi';
@@ -1465,7 +1511,8 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
     final lastCompletedAt = data['lastCompletedAt'] is Timestamp
         ? (data['lastCompletedAt'] as Timestamp).toDate()
         : null;
-    final needsRepeat = (recurrence == 'daily' &&
+    final needsRepeat =
+        (recurrence == 'daily' &&
             (lastCompletedAt == null ||
                 DateTime.now().difference(lastCompletedAt) >=
                     const Duration(hours: 24))) ||
@@ -1498,7 +1545,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
               children: [
                 Expanded(
                   child: Text(
-                    title,
+                    context.tr(title),
                     style: TextStyle(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w800,
@@ -1516,7 +1563,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    '${effortDifficultyLabel(effort)} · $effort Efor',
+                    context.tr(
+                      '${context.tr(effortDifficultyLabel(effort))} · $effort Efor',
+                    ),
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
@@ -1534,21 +1583,27 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                         title,
                         effort,
                         mode,
-                        preferredSlot,
+                        context.tr(preferredSlot),
                         recurrence,
                       );
                     } else if (v == 'delete') {
                       _deleteTask(doc.id);
                     }
                   },
-                  itemBuilder: (_) => [
+                  itemBuilder: (menuContext) => [
                     if (mode == 'turn')
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'skip',
-                        child: Text('Sırayı atla'),
+                        child: Text(menuContext.tr('Sırayı atla')),
                       ),
-                    const PopupMenuItem(value: 'edit', child: Text('Düzenle')),
-                    const PopupMenuItem(value: 'delete', child: Text('Sil')),
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Text(menuContext.tr('Düzenle')),
+                    ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text(menuContext.tr('Sil')),
+                    ),
                   ],
                 ),
               ],
@@ -1567,7 +1622,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     color: AppColors.primary,
                   ),
                   label: Text(
-                    mode == 'open' ? 'Açık Görev' : 'Sıralı Görev',
+                    context.tr(mode == 'open' ? 'Açık Görev' : 'Sıralı Görev'),
                     style: const TextStyle(fontSize: 11),
                   ),
                   visualDensity: VisualDensity.compact,
@@ -1595,24 +1650,28 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                           : AppColors.textSecondary,
                     ),
                     label: Text(
-                      recurrence == 'daily'
-                          ? (needsRepeat ? 'Günlük · Tekrar zamanı' : 'Günlük')
-                          : (needsRepeat
-                                ? 'Haftalık · Tekrar zamanı'
-                                : 'Haftalık'),
+                      context.tr(
+                        recurrence == 'daily'
+                            ? (needsRepeat
+                                  ? 'Günlük · Tekrar zamanı'
+                                  : 'Günlük')
+                            : (needsRepeat
+                                  ? 'Haftalık · Tekrar zamanı'
+                                  : 'Haftalık'),
+                      ),
                       style: const TextStyle(fontSize: 11),
                     ),
                     visualDensity: VisualDensity.compact,
                   ),
                 if (mode == 'turn' && isNextAvailable)
-                  const Chip(
+                  Chip(
                     avatar: Icon(
                       Icons.event_available_rounded,
                       size: 15,
                       color: AppColors.secondary,
                     ),
                     label: Text(
-                      'Müsaitliğe uygun',
+                      context.tr('Müsaitliğe uygun'),
                       style: TextStyle(fontSize: 11),
                     ),
                     visualDensity: VisualDensity.compact,
@@ -1654,11 +1713,13 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          mode == 'open'
-                              ? (claimedByUid.isEmpty
-                                    ? 'SAHİPLENİLEBİLİR'
-                                    : 'SAHİPLENEN')
-                              : 'ŞİMDİKİ SIRA',
+                          context.tr(
+                            mode == 'open'
+                                ? (claimedByUid.isEmpty
+                                      ? 'SAHİPLENİLEBİLİR'
+                                      : 'SAHİPLENEN')
+                                : 'ŞİMDİKİ SIRA',
+                          ),
                           style: const TextStyle(
                             fontSize: 10,
                             letterSpacing: 0.9,
@@ -1669,7 +1730,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                         Text(
                           mode == 'open'
                               ? (claimedByUid.isEmpty
-                                    ? 'Boşta — isteyen alabilir'
+                                    ? context.tr('Boşta — isteyen alabilir')
                                     : claimerName)
                               : nextName,
                           style: TextStyle(
@@ -1682,7 +1743,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     ),
                   ),
                   Text(
-                    '$doneCount kez',
+                    context.tr('$doneCount kez'),
                     style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -1695,7 +1756,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
             if (lastByUid.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
-                'Son tamamlayan: $lastByName',
+                context.tr('Son tamamlayan: $lastByName'),
                 style: const TextStyle(
                   fontSize: 12,
                   color: AppColors.textSecondary,
@@ -1710,13 +1771,14 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   OutlinedButton.icon(
                     onPressed: () => _claimTask(doc.id),
                     icon: const Icon(Icons.front_hand_outlined, size: 17),
-                    label: const Text('Sahiplen'),
+                    label: Text(context.tr('Sahiplen')),
                   ),
                   const SizedBox(width: 8),
-                ] else if (mode == 'open' && claimedByUid == widget.user.uid) ...[
+                ] else if (mode == 'open' &&
+                    claimedByUid == widget.user.uid) ...[
                   TextButton(
                     onPressed: () => _unclaimTask(doc.id),
-                    child: const Text('Bırak'),
+                    child: Text(context.tr('Bırak')),
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -1724,21 +1786,21 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   onPressed: _uploadingTask
                       ? null
                       : () => _completeTask(
-                            state: state,
-                            taskId: doc.id,
-                            title: title,
-                            effort: effort,
-                            mode: mode,
-                            preferredSlot: preferredSlot,
-                            assignedName: mode == 'open'
-                                ? (claimerName.isNotEmpty
-                                      ? claimerName
-                                      : (state.memberNames[widget.user.uid] ??
-                                            'Sen'))
-                                : nextName,
-                          ),
+                          state: state,
+                          taskId: doc.id,
+                          title: title,
+                          effort: effort,
+                          mode: mode,
+                          preferredSlot: preferredSlot,
+                          assignedName: mode == 'open'
+                              ? (claimerName.isNotEmpty
+                                    ? claimerName
+                                    : (state.memberNames[widget.user.uid] ??
+                                          'Sen'))
+                              : nextName,
+                        ),
                   icon: const Icon(Icons.check_rounded, size: 18),
-                  label: const Text('Tamamladım'),
+                  label: Text(context.tr('Tamamladım')),
                 ),
               ],
             ),
@@ -1765,15 +1827,15 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Görev Geçmişi & Akran Yorumları',
+            Text(
+              context.tr('Görev Geçmişi & Akran Yorumları'),
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             if (history.isNotEmpty)
               TextButton.icon(
                 onPressed: _clearHistory,
                 icon: const Icon(Icons.delete_sweep_rounded, size: 18),
-                label: const Text('Temizle'),
+                label: Text(context.tr('Temizle')),
               ),
           ],
         ),
@@ -1784,7 +1846,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
             runSpacing: 8,
             children: [
               ChoiceChip(
-                label: const Text('Tümü'),
+                label: Text(context.tr('Tümü')),
                 selected: _historyMemberFilter == null,
                 onSelected: (_) => setState(() => _historyMemberFilter = null),
               ),
@@ -1793,8 +1855,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   label: Text(state.memberNames[uid] ?? uid),
                   selected: _historyMemberFilter == uid,
                   onSelected: (_) => setState(
-                    () => _historyMemberFilter =
-                        _historyMemberFilter == uid ? null : uid,
+                    () => _historyMemberFilter = _historyMemberFilter == uid
+                        ? null
+                        : uid,
                   ),
                 ),
             ],
@@ -1802,22 +1865,24 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
         ],
         const SizedBox(height: 12),
         if (filtered.isEmpty)
-          const Card(
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('Henüz geçmiş yok.', textAlign: TextAlign.center),
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                context.tr('Henüz geçmiş yok.'),
+                textAlign: TextAlign.center,
+              ),
             ),
           )
         else
-          for (final doc in filtered)
-            _buildHistoryCard(state, doc),
+          for (final doc in filtered) _buildHistoryCard(state, doc),
       ],
     );
   }
 
   Widget _buildHistoryCard(GroupSyncState state, QueryDocumentSnapshot doc) {
     final data = (doc.data() as Map<String, dynamic>?) ?? const {};
-    final title = (data['taskTitle'] as String?) ?? 'Görev';
+    final title = (data['taskTitle'] as String?) ?? context.tr('Görev');
     final uid = data['memberUid']?.toString() ?? '';
     final completedBy = data['completedBy']?.toString() ?? uid;
     final name = state.memberNames[uid] ?? uid;
@@ -1868,7 +1933,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '$title · ${effortDifficultyLabel(effort)} ($effort efor)',
+                        context.tr(
+                          '$title · ${context.tr(effortDifficultyLabel(effort))} ($effort efor)',
+                        ),
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
                           color: AppColors.ink(context),
@@ -1895,7 +1962,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    reviewLabel,
+                    context.tr(reviewLabel),
                     style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
@@ -1943,7 +2010,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                           color: Colors.black.withValues(alpha: .65),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
@@ -1953,7 +2020,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                             ),
                             SizedBox(width: 4),
                             Text(
-                              'Kanıt',
+                              context.tr('Kanıt'),
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Colors.white,
@@ -1976,7 +2043,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   for (final entry in tagEntries)
                     Chip(
                       label: Text(
-                        '${entry.key} (${entry.value})',
+                        '${context.tr(entry.key)} (${entry.value})',
                         style: const TextStyle(fontSize: 11),
                       ),
                       visualDensity: VisualDensity.compact,
@@ -1995,7 +2062,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     memberNames: state.memberNames,
                   ),
                   icon: const Icon(Icons.comment_outlined, size: 17),
-                  label: Text('Yorumlar ($reviewCount)'),
+                  label: Text(context.tr('Yorumlar ($reviewCount)')),
                 ),
                 if (!isSelf) ...[
                   const SizedBox(width: 6),
@@ -2006,7 +2073,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       performerName: name,
                     ),
                     icon: const Icon(Icons.rate_review_outlined, size: 17),
-                    label: const Text('Değerlendir'),
+                    label: Text(context.tr('Değerlendir')),
                   ),
                 ],
               ],
@@ -2044,7 +2111,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Ekibe Kişi Ekle',
+                ctx.tr('Ekibe Kişi Ekle'),
                 style: TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
@@ -2053,7 +2120,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Senin Kullanıcı ID\'n: $myCode',
+                ctx.tr('Senin Kullanıcı ID\'n: $myCode'),
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w800,
@@ -2071,12 +2138,14 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       color: AppColors.primary,
                     ),
                   ),
-                  title: const Text(
-                    'Kullanıcı ID veya E-posta ile Ekle',
+                  title: Text(
+                    ctx.tr('Kullanıcı ID veya E-posta ile Ekle'),
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
-                  subtitle: const Text(
-                    'Arkadaşının WT-... ID\'sini veya e-postasını girip doğrudan ekle',
+                  subtitle: Text(
+                    ctx.tr(
+                      'Arkadaşının WT-... ID\'sini veya e-postasını girip doğrudan ekle',
+                    ),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
@@ -2095,12 +2164,12 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       color: AppColors.secondary,
                     ),
                   ),
-                  title: const Text(
-                    'Grup Davet Koduyla Çağır',
+                  title: Text(
+                    ctx.tr('Grup Davet Koduyla Çağır'),
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
-                  subtitle: const Text(
-                    '6 haneli grup davet kodunu kopyala veya paylaş',
+                  subtitle: Text(
+                    ctx.tr('6 haneli grup davet kodunu kopyala veya paylaş'),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
@@ -2118,12 +2187,14 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       color: AppColors.warning,
                     ),
                   ),
-                  title: const Text(
-                    'Hesapsız (İsimle) Ekle',
+                  title: Text(
+                    ctx.tr('Hesapsız (İsimle) Ekle'),
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
-                  subtitle: const Text(
-                    'Henüz uygulaması olmayan arkadaşını misafir olarak sıraya kat',
+                  subtitle: Text(
+                    ctx.tr(
+                      'Henüz uygulaması olmayan arkadaşını misafir olarak sıraya kat',
+                    ),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
@@ -2171,8 +2242,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
               if (entry == null) {
                 setLocal(() {
                   searching = false;
-                  errorText =
-                      'Bu ID\'ye ait kullanıcı bulunamadı. Arkadaşının uygulamaya giriş yapmış olması gerekir.';
+                  errorText = 'Bu ID\'ye ait kullanıcı bulunamadı. Arkadaşının uygulamaya giriş yapmış olması gerekir.';
                 });
                 return;
               }
@@ -2198,14 +2268,16 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
           }
 
           return AlertDialog(
-            title: const Text('Kullanıcı ID ile Bul ve Ekle'),
+            title: Text(ctx.tr('Kullanıcı ID ile Bul ve Ekle')),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Arkadaşının Profil ekranındaki WT-... ID\'sini yazıp Bul\'a dokun:',
+                  Text(
+                    ctx.tr(
+                      'Arkadaşının Profil ekranındaki WT-... ID\'sini yazıp Bul\'a dokun:',
+                    ),
                     style: TextStyle(fontSize: 12.5),
                   ),
                   const SizedBox(height: 12),
@@ -2226,9 +2298,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                               });
                             }
                           },
-                          decoration: const InputDecoration(
-                            labelText: 'Kullanıcı ID veya E-posta',
-                            hintText: 'Örn. WT-7K9P2M',
+                          decoration: InputDecoration(
+                            labelText: ctx.tr('Kullanıcı ID veya E-posta'),
+                            hintText: ctx.tr('Örn. WT-7K9P2M'),
                           ),
                         ),
                       ),
@@ -2245,7 +2317,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Text('Bul'),
+                              : Text(ctx.tr('Bul')),
                         ),
                       ),
                     ],
@@ -2253,7 +2325,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   if (errorText != null) ...[
                     const SizedBox(height: 12),
                     Text(
-                      errorText!,
+                      ctx.tr(errorText!),
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: AppColors.danger,
@@ -2313,9 +2385,16 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       initialValue: selectedRole,
-                      decoration: const InputDecoration(labelText: 'Ekip Rolü'),
+                      decoration: InputDecoration(
+                        labelText: ctx.tr('Ekip Rolü'),
+                      ),
                       items: roleOptions
-                          .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                          .map(
+                            (r) => DropdownMenuItem(
+                              value: r,
+                              child: Text(ctx.tr(r)),
+                            ),
+                          )
                           .toList(),
                       onChanged: (val) {
                         if (val != null) setLocal(() => selectedRole = val);
@@ -2328,7 +2407,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Vazgeç'),
+                child: Text(ctx.tr('Vazgeç')),
               ),
               FilledButton(
                 onPressed: foundUser == null
@@ -2337,7 +2416,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                         'query': foundUser!.uid,
                         'role': selectedRole,
                       }),
-                child: const Text('Ekibe Ekle'),
+                child: Text(ctx.tr('Ekibe Ekle')),
               ),
             ],
           );
@@ -2366,7 +2445,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Ekibe Kişi Ekle'),
+          title: Text(ctx.tr('Ekibe Kişi Ekle')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -2374,17 +2453,19 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                 controller: nameCtrl,
                 autofocus: true,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Ad Soyad',
-                  hintText: 'Örn. Sinan, Zeynep',
+                decoration: InputDecoration(
+                  labelText: ctx.tr('Ad Soyad'),
+                  hintText: ctx.tr('Örn. Sinan, Zeynep'),
                 ),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: selectedRole,
-                decoration: const InputDecoration(labelText: 'Rol / Görev'),
+                decoration: InputDecoration(labelText: ctx.tr('Rol / Görev')),
                 items: roleOptions
-                    .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                    .map(
+                      (r) => DropdownMenuItem(value: r, child: Text(ctx.tr(r))),
+                    )
                     .toList(),
                 onChanged: (val) {
                   if (val != null) setLocal(() => selectedRole = val);
@@ -2395,7 +2476,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Vazgeç'),
+              child: Text(ctx.tr('Vazgeç')),
             ),
             FilledButton(
               onPressed: () {
@@ -2403,7 +2484,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                 if (clean.isEmpty) return;
                 Navigator.pop(ctx, {'name': clean, 'role': selectedRole});
               },
-              child: const Text('Ekle'),
+              child: Text(ctx.tr('Ekle')),
             ),
           ],
         ),
@@ -2437,7 +2518,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
       }
       final preferredSlot = (data['preferredSlot'] as String?) ?? 'Herhangi';
       final turn = (data['turn'] as num?)?.toInt() ?? 0;
-      final availableUids = state.availableUidsFor(preferredSlot: preferredSlot);
+      final availableUids = state.availableUidsFor(
+        preferredSlot: preferredSlot,
+      );
       final nextUid = pickNextMemberUid(
         memberUids: state.memberUids,
         turn: turn,
@@ -2483,7 +2566,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                 children: [
                   Expanded(
                     child: Text(
-                      title,
+                      ctx.tr(title),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -2502,7 +2585,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   padding: const EdgeInsets.symmetric(vertical: 28),
                   child: Center(
                     child: Text(
-                      emptyText,
+                      ctx.tr(emptyText),
                       style: const TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
@@ -2515,9 +2598,11 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     itemCount: docs.length,
                     itemBuilder: (_, index) {
                       final doc = docs[index];
-                      final data = (doc.data() as Map<String, dynamic>?) ?? const {};
+                      final data =
+                          (doc.data() as Map<String, dynamic>?) ?? const {};
                       final taskTitle = (data['title'] as String?) ?? 'Görev';
-                      final effort = (data['effortPoints'] as num?)?.toInt() ?? 1;
+                      final effort =
+                          (data['effortPoints'] as num?)?.toInt() ?? 1;
                       final mode = (data['mode'] as String?) ?? 'turn';
                       final preferredSlot =
                           (data['preferredSlot'] as String?) ?? 'Herhangi';
@@ -2537,7 +2622,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                           ? (claimedByUid.isNotEmpty
                                 ? (state.memberNames[claimedByUid] ??
                                       claimedByUid)
-                                : 'Boşta (Sahiplenilebilir)')
+                                : context.tr('Boşta (Sahiplenilebilir)'))
                           : (state.memberNames[nextUid] ?? nextUid);
 
                       return Card(
@@ -2554,11 +2639,13 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                             ),
                           ),
                           title: Text(
-                            taskTitle,
+                            ctx.tr(taskTitle),
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: Text(
-                            '$assignee · ${effortDifficultyLabel(effort)} ($effort efor)',
+                            ctx.tr(
+                              '$assignee · ${context.tr(effortDifficultyLabel(effort))} ($effort efor)',
+                            ),
                             style: const TextStyle(fontSize: 12),
                           ),
                           trailing: FilledButton.tonal(
@@ -2574,7 +2661,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                                 assignedName: assignee,
                               );
                             },
-                            child: const Text('Tamamla'),
+                            child: Text(ctx.tr('Tamamla')),
                           ),
                         ),
                       );
@@ -2621,7 +2708,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                 children: [
                   Expanded(
                     child: Text(
-                      title,
+                      ctx.tr(title),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -2636,11 +2723,11 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
               ),
               const SizedBox(height: 8),
               if (docs.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 28),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
                   child: Center(
                     child: Text(
-                      'Henüz tamamlanan görev yok.',
+                      ctx.tr('Henüz tamamlanan görev yok.'),
                       style: TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
@@ -2657,7 +2744,8 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                           const {};
                       final taskTitle =
                           (data['taskTitle'] as String?) ?? 'Görev';
-                      final effort = (data['effortPoints'] as num?)?.toInt() ?? 1;
+                      final effort =
+                          (data['effortPoints'] as num?)?.toInt() ?? 1;
                       final note = (data['note'] as String?)?.trim() ?? '';
                       return Card(
                         margin: const EdgeInsets.only(bottom: 10),
@@ -2667,13 +2755,17 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                             color: AppColors.secondary,
                           ),
                           title: Text(
-                            taskTitle,
+                            ctx.tr(taskTitle),
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: Text(
                             note.isNotEmpty
-                                ? '${effortDifficultyLabel(effort)} ($effort efor) · $note'
-                                : '${effortDifficultyLabel(effort)} ($effort efor)',
+                                ? ctx.tr(
+                                    '${ctx.tr(effortDifficultyLabel(effort))} ($effort efor) · $note',
+                                  )
+                                : ctx.tr(
+                                    '${ctx.tr(effortDifficultyLabel(effort))} ($effort efor)',
+                                  ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 12),
@@ -2705,7 +2797,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
   }) {
     final name = state.memberNames[memberUid] ?? memberUid;
     final profile = state.memberProfiles[memberUid];
-    final role = profile?['role']?.toString() ?? 'Üye';
+    final role = context.tr(profile?['role']?.toString() ?? 'Üye');
     final bio = profile?['bio']?.toString().trim() ?? '';
     final isGuest =
         profile?['isGuest'] == true || memberUid.startsWith('guest_');
@@ -2715,7 +2807,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
         .toList();
     final summary = MemberRatingSummary.fromProfileData(profile);
     final completedDocs = history
-        .where((d) => (d.data() as Map<String, dynamic>?)?['memberUid'] == memberUid)
+        .where(
+          (d) => (d.data() as Map<String, dynamic>?)?['memberUid'] == memberUid,
+        )
         .toList();
     final assignedDocs = _assignedTasksForMember(state, tasks, memberUid);
 
@@ -2757,13 +2851,18 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
               const SizedBox(height: 10),
               Text(
                 name,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
                 summary.count > 0
-                    ? '$role · ID: $memberCode · ${summary.average.toStringAsFixed(1)} ★ (${summary.count})'
-                    : '$role · ID: $memberCode · Henüz puan yok',
+                    ? ctx.tr(
+                        '$role · ID: $memberCode · ${summary.average.toStringAsFixed(1)} ★ (${summary.count})',
+                      )
+                    : ctx.tr('$role · ID: $memberCode · Henüz puan yok'),
                 style: TextStyle(
                   fontSize: 12.5,
                   color: AppColors.inkSecondary(context),
@@ -2790,7 +2889,10 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   children: [
                     for (final skill in skills)
                       Chip(
-                        label: Text(skill, style: const TextStyle(fontSize: 11)),
+                        label: Text(
+                          skill,
+                          style: const TextStyle(fontSize: 11),
+                        ),
                         visualDensity: VisualDensity.compact,
                       ),
                   ],
@@ -2808,7 +2910,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       onTap: () {
                         Navigator.pop(ctx);
                         _openLiveHistoryBucketSheet(
-                          title: '$name · Tamamlanan Görevler',
+                          title: ctx.tr('$name · Tamamlanan Görevler'),
                           docs: completedDocs,
                         );
                       },
@@ -2824,10 +2926,14 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       onTap: () {
                         Navigator.pop(ctx);
                         _openLiveTaskBucketSheet(
-                          title: '$name · Sıradaki / Sahiplenilen Görevler',
+                          title: ctx.tr(
+                            '$name · Sıradaki / Sahiplenilen Görevler',
+                          ),
                           docs: assignedDocs,
                           state: state,
-                          emptyText: '$name için bekleyen sıradaki görev yok.',
+                          emptyText: ctx.tr(
+                            '$name için bekleyen sıradaki görev yok.',
+                          ),
                         );
                       },
                     ),
@@ -2842,10 +2948,10 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       onTap: () {
                         Navigator.pop(ctx);
                         _openLiveTaskBucketSheet(
-                          title: 'Tüm Grup Görevleri (${tasks.length})',
+                          title: ctx.tr('Tüm Grup Görevleri (${tasks.length})'),
                           docs: tasks,
                           state: state,
-                          emptyText: 'Grupta aktif görev yok.',
+                          emptyText: ctx.tr('Grupta aktif görev yok.'),
                         );
                       },
                     ),
@@ -2863,7 +2969,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                           _editMyProfile(state);
                         },
                         icon: const Icon(Icons.edit_outlined, size: 18),
-                        label: const Text('Profilimi Düzenle'),
+                        label: Text(ctx.tr('Profilimi Düzenle')),
                       ),
                     )
                   else ...[
@@ -2878,13 +2984,13 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                           size: 18,
                           color: AppColors.warning,
                         ),
-                        label: const Text('Üyeyi Puanla'),
+                        label: Text(ctx.tr('Üyeyi Puanla')),
                       ),
                     ),
                     if (isGuest) ...[
                       const SizedBox(width: 8),
                       IconButton.filledTonal(
-                        tooltip: 'Misafir üyeyi çıkar',
+                        tooltip: ctx.tr('Misafir üyeyi çıkar'),
                         onPressed: () async {
                           Navigator.pop(ctx);
                           try {
@@ -2942,7 +3048,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
               ),
               const SizedBox(height: 2),
               Text(
-                label,
+                context.tr(label),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
@@ -2965,16 +3071,18 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
     List<QueryDocumentSnapshot> history,
   ) {
     final sorted = [...state.memberUids]
-      ..sort((a, b) => compareMemberRecommendations(
-            leftName: state.memberNames[a] ?? a,
-            leftRating: MemberRatingSummary.fromProfileData(
-              state.memberProfiles[a],
-            ),
-            rightName: state.memberNames[b] ?? b,
-            rightRating: MemberRatingSummary.fromProfileData(
-              state.memberProfiles[b],
-            ),
-          ));
+      ..sort(
+        (a, b) => compareMemberRecommendations(
+          leftName: state.memberNames[a] ?? a,
+          leftRating: MemberRatingSummary.fromProfileData(
+            state.memberProfiles[a],
+          ),
+          rightName: state.memberNames[b] ?? b,
+          rightRating: MemberRatingSummary.fromProfileData(
+            state.memberProfiles[b],
+          ),
+        ),
+      );
 
     final myAvailability = state.availabilityFor(widget.user.uid);
     final todayKey = WeeklyAvailability.dayKeyForDateTime(DateTime.now());
@@ -3002,7 +3110,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Senin Kullanıcı ID\'n',
+                        context.tr('Senin Kullanıcı ID\'n'),
                         style: TextStyle(
                           fontSize: 11.5,
                           color: AppColors.inkSecondary(context),
@@ -3027,7 +3135,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                     _showMsg('Kullanıcı ID kopyalandı: $myCode');
                   },
                   icon: const Icon(Icons.copy_rounded, size: 16),
-                  label: const Text('Kopyala'),
+                  label: Text(context.tr('Kopyala')),
                 ),
               ],
             ),
@@ -3036,28 +3144,30 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'Üyeler & Puanlar',
+                context.tr('Üyeler & Puanlar'),
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
               ),
             ),
             FilledButton.tonalIcon(
               onPressed: () => _openAddOrInviteMemberSheet(state),
               icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
-              label: const Text('Kişi Ekle'),
+              label: Text(context.tr('Kişi Ekle')),
             ),
             const SizedBox(width: 6),
             TextButton.icon(
               onPressed: () => _editMyProfile(state),
               icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('Bilgilerim'),
+              label: Text(context.tr('Bilgilerim')),
             ),
           ],
         ),
         const SizedBox(height: 4),
         Text(
-          'Üyenin üzerine dokunarak tamamladığı ve sıradaki görevlerini görebilirsin.',
+          context.tr(
+            'Üyenin üzerine dokunarak tamamladığı ve sıradaki görevlerini görebilirsin.',
+          ),
           style: TextStyle(
             fontSize: 12,
             color: AppColors.inkSecondary(context),
@@ -3069,7 +3179,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
             builder: (context) {
               final name = state.memberNames[uid] ?? uid;
               final profile = state.memberProfiles[uid];
-              final role = profile?['role']?.toString() ?? 'Üye';
+              final role = context.tr(profile?['role']?.toString() ?? 'Üye');
               final memberCode = _memberCodeFor(state, uid);
               final bio = profile?['bio']?.toString().trim() ?? '';
               final skills = ((profile?['skills'] as List?) ?? const [])
@@ -3081,10 +3191,15 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                   ? '${summary.average.toStringAsFixed(1)} ★ (${summary.count})'
                   : 'Puan yok';
               final avail = state.availabilityFor(uid);
-              final todaySlots = avail.slotsByDay[todayKey] ?? const <String>{};
+              final todaySlots =
+                  (avail.slotsByDay[todayKey] ?? const <String>{})
+                      .map(context.tr)
+                      .toList();
               final todayLabel = todaySlots.isEmpty
-                  ? 'Bugün müsaitlik girilmedi'
-                  : 'Bugün ($todayKey): ${todaySlots.join(', ')}';
+                  ? context.tr('Bugün müsaitlik girilmedi')
+                  : context.tr(
+                      'Bugün (${context.tr(todayKey)}): ${todaySlots.join(', ')}',
+                    );
               final memberCompletedCount = history
                   .where(
                     (d) =>
@@ -3116,7 +3231,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                         Row(
                           children: [
                             CircleAvatar(
-                              backgroundColor: AppColors.primarySurface(context),
+                              backgroundColor: AppColors.primarySurface(
+                                context,
+                              ),
                               child: Text(
                                 name.isNotEmpty ? name[0].toUpperCase() : '?',
                                 style: const TextStyle(
@@ -3138,7 +3255,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                                     ),
                                   ),
                                   Text(
-                                    '$role · ID: $memberCode · $ratingLabel',
+                                    context.tr(
+                                      '$role · ID: $memberCode · $ratingLabel',
+                                    ),
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: AppColors.inkSecondary(context),
@@ -3146,7 +3265,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                                     ),
                                   ),
                                   Text(
-                                    '$todayLabel · $memberCompletedCount bitti · $memberAssignedCount sırada',
+                                    context.tr(
+                                      '$todayLabel · $memberCompletedCount bitti · $memberAssignedCount sırada',
+                                    ),
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       color: AppColors.inkMuted(context),
@@ -3156,7 +3277,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                               ),
                             ),
                             if (uid == widget.user.uid)
-                              const Chip(label: Text('Sen'))
+                              Chip(label: Text(context.tr('Sen')))
                             else
                               OutlinedButton.icon(
                                 onPressed: () => _rateMember(uid, name),
@@ -3165,7 +3286,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                                   size: 17,
                                   color: AppColors.warning,
                                 ),
-                                label: const Text('Puanla'),
+                                label: Text(context.tr('Puanla')),
                               ),
                           ],
                         ),
@@ -3191,7 +3312,7 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                               for (final skill in skills)
                                 Chip(
                                   label: Text(
-                                    skill,
+                                    context.tr(skill),
                                     style: const TextStyle(fontSize: 11),
                                   ),
                                   visualDensity: VisualDensity.compact,
@@ -3271,8 +3392,9 @@ class _GroupTaskDialog extends StatefulWidget {
 }
 
 class _GroupTaskDialogState extends State<_GroupTaskDialog> {
-  late final TextEditingController _ctrl =
-      TextEditingController(text: widget.initialTitle);
+  late final TextEditingController _ctrl = TextEditingController(
+    text: widget.initialTitle,
+  );
   late int _effort = widget.initialEffort.clamp(1, 5);
   late String _mode = widget.initialMode == 'open' ? 'open' : 'turn';
   late String _preferredSlot = widget.initialPreferredSlot;
@@ -3293,10 +3415,11 @@ class _GroupTaskDialogState extends State<_GroupTaskDialog> {
     if (title.isEmpty || _loadingAi) return;
     setState(() => _loadingAi = true);
     try {
-      final score = await widget.fairnessService.suggestTaskDifficultyWithGemini(
-        title: title,
-        apiKey: widget.geminiApiKey,
-      );
+      final score = await widget.fairnessService
+          .suggestTaskDifficultyWithGemini(
+            title: title,
+            apiKey: widget.geminiApiKey,
+          );
       if (!mounted) return;
       setState(() {
         _effort = score;
@@ -3313,7 +3436,7 @@ class _GroupTaskDialogState extends State<_GroupTaskDialog> {
     final hasGemini = widget.geminiApiKey.trim().isNotEmpty;
 
     return AlertDialog(
-      title: Text(isEdit ? 'Görevi Düzenle' : 'Yeni Grup Görevi'),
+      title: Text(context.tr(isEdit ? 'Görevi Düzenle' : 'Yeni Grup Görevi')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -3327,23 +3450,23 @@ class _GroupTaskDialogState extends State<_GroupTaskDialog> {
                   setState(() => _effort = suggestTaskEffort(val));
                 }
               },
-              decoration: const InputDecoration(
-                labelText: 'Görev adı',
-                hintText: 'Örn. Fırın ve buzdolabı temizliği',
+              decoration: InputDecoration(
+                labelText: context.tr('Görev adı'),
+                hintText: context.tr('Örn. Fırın ve buzdolabı temizliği'),
               ),
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _mode,
-              decoration: const InputDecoration(labelText: 'Atama türü'),
-              items: const [
+              decoration: InputDecoration(labelText: context.tr('Atama türü')),
+              items: [
                 DropdownMenuItem(
                   value: 'turn',
-                  child: Text('Sıralı (Adil Rotasyon)'),
+                  child: Text(context.tr('Sıralı (Adil Rotasyon)')),
                 ),
                 DropdownMenuItem(
                   value: 'open',
-                  child: Text('Açık Görev (Üyeler Sahiplenir)'),
+                  child: Text(context.tr('Açık Görev (Üyeler Sahiplenir)')),
                 ),
               ],
               onChanged: (v) {
@@ -3355,9 +3478,14 @@ class _GroupTaskDialogState extends State<_GroupTaskDialog> {
               initialValue: _slots.contains(_preferredSlot)
                   ? _preferredSlot
                   : 'Herhangi',
-              decoration: const InputDecoration(labelText: 'Tercih edilen zaman'),
+              decoration: InputDecoration(
+                labelText: context.tr('Tercih edilen zaman'),
+              ),
               items: _slots
-                  .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                  .map(
+                    (s) =>
+                        DropdownMenuItem(value: s, child: Text(context.tr(s))),
+                  )
                   .toList(),
               onChanged: (v) {
                 if (v != null) setState(() => _preferredSlot = v);
@@ -3368,11 +3496,20 @@ class _GroupTaskDialogState extends State<_GroupTaskDialog> {
               initialValue: (_recurrence == 'daily' || _recurrence == 'weekly')
                   ? _recurrence
                   : 'none',
-              decoration: const InputDecoration(labelText: 'Tekrarlama'),
-              items: const [
-                DropdownMenuItem(value: 'none', child: Text('Sürekli / Tek Sefer')),
-                DropdownMenuItem(value: 'daily', child: Text('Günlük')),
-                DropdownMenuItem(value: 'weekly', child: Text('Haftalık')),
+              decoration: InputDecoration(labelText: context.tr('Tekrarlama')),
+              items: [
+                DropdownMenuItem(
+                  value: 'none',
+                  child: Text(context.tr('Sürekli / Tek Sefer')),
+                ),
+                DropdownMenuItem(
+                  value: 'daily',
+                  child: Text(context.tr('Günlük')),
+                ),
+                DropdownMenuItem(
+                  value: 'weekly',
+                  child: Text(context.tr('Haftalık')),
+                ),
               ],
               onChanged: (v) {
                 if (v != null) setState(() => _recurrence = v);
@@ -3383,7 +3520,9 @@ class _GroupTaskDialogState extends State<_GroupTaskDialog> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Zorluk: ${effortDifficultyLabel(_effort)} ($_effort / 5)',
+                  context.tr(
+                    'Zorluk: ${effortDifficultyLabel(_effort)} ($_effort / 5)',
+                  ),
                 ),
                 if (hasGemini)
                   TextButton.icon(
@@ -3395,7 +3534,7 @@ class _GroupTaskDialogState extends State<_GroupTaskDialog> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.auto_awesome, size: 16),
-                    label: const Text('AI Tahmin'),
+                    label: Text(context.tr('AI Tahmin')),
                   ),
               ],
             ),
@@ -3416,7 +3555,7 @@ class _GroupTaskDialogState extends State<_GroupTaskDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('İptal'),
+          child: Text(context.tr('İptal')),
         ),
         FilledButton(
           onPressed: () {
@@ -3430,7 +3569,7 @@ class _GroupTaskDialogState extends State<_GroupTaskDialog> {
               'recurrence': _recurrence,
             });
           },
-          child: Text(isEdit ? 'Kaydet' : 'Ekle'),
+          child: Text(context.tr(isEdit ? 'Kaydet' : 'Ekle')),
         ),
       ],
     );
@@ -3476,13 +3615,13 @@ class _PeerReviewDialogState extends State<_PeerReviewDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('${widget.taskTitle} Değerlendir'),
+      title: Text(context.tr('${widget.taskTitle} Değerlendir')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Yapan: ${widget.performerName}'),
+            Text(context.tr('Yapan: ${widget.performerName}')),
             const SizedBox(height: 10),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -3501,8 +3640,8 @@ class _PeerReviewDialogState extends State<_PeerReviewDialog> {
               ],
             ),
             const SizedBox(height: 10),
-            const Text(
-              'Hızlı Etiketler',
+            Text(
+              context.tr('Hızlı Etiketler'),
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
@@ -3512,7 +3651,7 @@ class _PeerReviewDialogState extends State<_PeerReviewDialog> {
               children: [
                 for (final tag in peerReviewTags)
                   FilterChip(
-                    label: Text(tag),
+                    label: Text(context.tr(tag)),
                     selected: _selectedTags.contains(tag),
                     onSelected: (selected) {
                       setState(() {
@@ -3530,8 +3669,8 @@ class _PeerReviewDialogState extends State<_PeerReviewDialog> {
             TextField(
               controller: _commentCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Geri bildirim (isteğe bağlı)',
+              decoration: InputDecoration(
+                labelText: context.tr('Geri bildirim (isteğe bağlı)'),
                 border: OutlineInputBorder(),
               ),
             ),
@@ -3541,7 +3680,7 @@ class _PeerReviewDialogState extends State<_PeerReviewDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('İptal'),
+          child: Text(context.tr('İptal')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(
@@ -3552,7 +3691,7 @@ class _PeerReviewDialogState extends State<_PeerReviewDialog> {
               comment: _commentCtrl.text.trim(),
             ),
           ),
-          child: const Text('Gönder'),
+          child: Text(context.tr('Gönder')),
         ),
       ],
     );
@@ -3574,7 +3713,7 @@ class _RateMemberDialogState extends State<_RateMemberDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('${widget.memberName} Puanla'),
+      title: Text(context.tr('${widget.memberName} Puanla')),
       content: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -3592,11 +3731,11 @@ class _RateMemberDialogState extends State<_RateMemberDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('İptal'),
+          child: Text(context.tr('İptal')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _rating),
-          child: const Text('Gönder'),
+          child: Text(context.tr('Gönder')),
         ),
       ],
     );
@@ -3624,12 +3763,15 @@ class _EditGroupProfileDialog extends StatefulWidget {
 }
 
 class _EditGroupProfileDialogState extends State<_EditGroupProfileDialog> {
-  late final TextEditingController _nameCtrl =
-      TextEditingController(text: widget.initialName);
-  late final TextEditingController _bioCtrl =
-      TextEditingController(text: widget.initialBio);
-  late final TextEditingController _skillsCtrl =
-      TextEditingController(text: widget.initialSkills.join(', '));
+  late final TextEditingController _nameCtrl = TextEditingController(
+    text: widget.initialName,
+  );
+  late final TextEditingController _bioCtrl = TextEditingController(
+    text: widget.initialBio,
+  );
+  late final TextEditingController _skillsCtrl = TextEditingController(
+    text: widget.initialSkills.join(', '),
+  );
   late String _role = widget.initialRole;
 
   @override
@@ -3649,21 +3791,24 @@ class _EditGroupProfileDialogState extends State<_EditGroupProfileDialog> {
     final safeRole = options.contains(_role) ? _role : options.first;
 
     return AlertDialog(
-      title: const Text('Ekip Profilini Düzenle'),
+      title: Text(context.tr('Ekip Profilini Düzenle')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'Görünen Ad'),
+              decoration: InputDecoration(labelText: context.tr('Görünen Ad')),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: safeRole,
-              decoration: const InputDecoration(labelText: 'Rol'),
+              decoration: InputDecoration(labelText: context.tr('Rol')),
               items: options
-                  .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                  .map(
+                    (r) =>
+                        DropdownMenuItem(value: r, child: Text(context.tr(r))),
+                  )
                   .toList(),
               onChanged: (v) {
                 if (v != null) setState(() => _role = v);
@@ -3672,16 +3817,18 @@ class _EditGroupProfileDialogState extends State<_EditGroupProfileDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _skillsCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Beceriler / Alanlar (virgülle)',
-                hintText: 'Örn. Flutter, Sunum, Araştırma',
+              decoration: InputDecoration(
+                labelText: context.tr('Beceriler / Alanlar (virgülle)'),
+                hintText: context.tr('Örn. Flutter, Sunum, Araştırma'),
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _bioCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Kısa Biyografi'),
+              decoration: InputDecoration(
+                labelText: context.tr('Kısa Biyografi'),
+              ),
             ),
           ],
         ),
@@ -3689,7 +3836,7 @@ class _EditGroupProfileDialogState extends State<_EditGroupProfileDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('İptal'),
+          child: Text(context.tr('İptal')),
         ),
         FilledButton(
           onPressed: () {
@@ -3707,7 +3854,7 @@ class _EditGroupProfileDialogState extends State<_EditGroupProfileDialog> {
               'skills': skills,
             });
           },
-          child: const Text('Kaydet'),
+          child: Text(context.tr('Kaydet')),
         ),
       ],
     );
@@ -3724,12 +3871,15 @@ class _GroupSettingsDialog extends StatefulWidget {
 }
 
 class _GroupSettingsDialogState extends State<_GroupSettingsDialog> {
-  late final TextEditingController _nameCtrl =
-      TextEditingController(text: widget.state.groupName);
-  late final TextEditingController _descCtrl =
-      TextEditingController(text: widget.state.description);
-  late final TextEditingController _lookingCtrl =
-      TextEditingController(text: widget.state.lookingFor.join(', '));
+  late final TextEditingController _nameCtrl = TextEditingController(
+    text: widget.state.groupName,
+  );
+  late final TextEditingController _descCtrl = TextEditingController(
+    text: widget.state.description,
+  );
+  late final TextEditingController _lookingCtrl = TextEditingController(
+    text: widget.state.lookingFor.join(', '),
+  );
   late GroupCategory _category = widget.state.category;
   late bool _isPublic = widget.state.isPublic;
 
@@ -3744,7 +3894,7 @@ class _GroupSettingsDialogState extends State<_GroupSettingsDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Grup / Proje Ayarları'),
+      title: Text(context.tr('Grup / Proje Ayarları')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -3752,15 +3902,20 @@ class _GroupSettingsDialogState extends State<_GroupSettingsDialog> {
           children: [
             TextField(
               controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'Grup / Proje Adı'),
+              decoration: InputDecoration(
+                labelText: context.tr('Grup / Proje Adı'),
+              ),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<GroupCategory>(
               initialValue: _category,
-              decoration: const InputDecoration(labelText: 'Kategori'),
+              decoration: InputDecoration(labelText: context.tr('Kategori')),
               items: GroupCategory.values
                   .map(
-                    (c) => DropdownMenuItem(value: c, child: Text(c.label)),
+                    (c) => DropdownMenuItem(
+                      value: c,
+                      child: Text(context.tr(c.label)),
+                    ),
                   )
                   .toList(),
               onChanged: (v) {
@@ -3771,13 +3926,13 @@ class _GroupSettingsDialogState extends State<_GroupSettingsDialog> {
             TextField(
               controller: _descCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Açıklama'),
+              decoration: InputDecoration(labelText: context.tr('Açıklama')),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _lookingCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Aranan Beceriler (virgülle)',
+              decoration: InputDecoration(
+                labelText: context.tr('Aranan Beceriler (virgülle)'),
               ),
             ),
             const SizedBox(height: 8),
@@ -3785,8 +3940,8 @@ class _GroupSettingsDialogState extends State<_GroupSettingsDialog> {
               contentPadding: EdgeInsets.zero,
               value: _isPublic,
               onChanged: (v) => setState(() => _isPublic = v),
-              title: const Text(
-                'Keşfet\'te açık olsun',
+              title: Text(
+                context.tr('Keşfet\'te açık olsun'),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
               ),
             ),
@@ -3796,7 +3951,7 @@ class _GroupSettingsDialogState extends State<_GroupSettingsDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('İptal'),
+          child: Text(context.tr('İptal')),
         ),
         FilledButton(
           onPressed: () {
@@ -3815,7 +3970,7 @@ class _GroupSettingsDialogState extends State<_GroupSettingsDialog> {
               'isPublic': _isPublic,
             });
           },
-          child: const Text('Kaydet'),
+          child: Text(context.tr('Kaydet')),
         ),
       ],
     );

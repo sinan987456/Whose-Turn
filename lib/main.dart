@@ -1,12 +1,13 @@
-
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 
+import 'app_localization.dart';
 import 'app_theme.dart';
 import 'authentication.dart';
 import 'complete_task_sheet.dart';
@@ -25,6 +26,7 @@ export 'models/chore_models.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await loadSavedAppLocale();
   runApp(const SiraKimdeApp());
 }
 
@@ -45,12 +47,12 @@ class _SiraKimdeAppState extends State<SiraKimdeApp> {
     controller: _controller,
     loadingBuilder: (_) =>
         const Scaffold(body: Center(child: CircularProgressIndicator())),
-    errorBuilder: (_, error) => Scaffold(
+    errorBuilder: (errorContext, error) => Scaffold(
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'Oturum durumu alınamadı: $error',
+            errorContext.tr('Oturum durumu alınamadı: $error'),
             textAlign: TextAlign.center,
           ),
         ),
@@ -76,26 +78,37 @@ class _SiraKimdeAppState extends State<SiraKimdeApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: appThemeMode,
-      builder: (context, mode, _) {
-        return MaterialApp.router(
-          debugShowCheckedModeBanner: false,
-          title: 'Sıra Kimde?',
-          theme: buildAppTheme(),
-          darkTheme: buildDarkAppTheme(),
-          themeMode: mode,
-          routerDelegate: _routerDelegate,
-          routeInformationParser: _routeParser,
-        );
-      },
+    return ValueListenableBuilder<Locale?>(
+      valueListenable: appLocale,
+      builder: (context, locale, _) => ValueListenableBuilder<ThemeMode>(
+        valueListenable: appThemeMode,
+        builder: (context, mode, _) {
+          return MaterialApp.router(
+            debugShowCheckedModeBanner: false,
+            title: 'Sıra Kimde?',
+            locale: locale,
+            supportedLocales: appSupportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            theme: buildAppTheme(),
+            darkTheme: buildDarkAppTheme(),
+            themeMode: mode,
+            routerDelegate: _routerDelegate,
+            routeInformationParser: _routeParser,
+          );
+        },
+      ),
     );
   }
 }
 
 class ChoreRepository {
   ChoreRepository({FirebaseFirestore? firestore})
-      : _db = firestore ?? FirebaseFirestore.instance;
+    : _db = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
 
@@ -124,7 +137,10 @@ class ChoreRepository {
   Future<void> deleteTask(String groupId, String taskId) =>
       tasksRef(groupId).doc(taskId).delete();
 
-  Future<void> skipTurn({required String groupId, required String taskId}) async {
+  Future<void> skipTurn({
+    required String groupId,
+    required String taskId,
+  }) async {
     await _db.runTransaction((tx) async {
       final ref = tasksRef(groupId).doc(taskId);
       final snap = await tx.get(ref);
@@ -239,7 +255,9 @@ class _HomePageState extends State<HomePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '$person görevi tamamladı (${result.rating}★, ${result.effortPoints} efor).',
+            context.tr(
+              '$person görevi tamamladı (${result.rating}★, ${result.effortPoints} efor).',
+            ),
           ),
           behavior: SnackBarBehavior.floating,
         ),
@@ -259,7 +277,9 @@ class _HomePageState extends State<HomePage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '$person görevi tamamladı. Sıra ${task.currentMember} kişisinde!',
+          context.tr(
+            '$person görevi tamamladı. Sıra ${task.currentMember} kişisinde!',
+          ),
         ),
         behavior: SnackBarBehavior.floating,
       ),
@@ -284,8 +304,10 @@ class _HomePageState extends State<HomePage> {
   Future<void> _showAddTaskDialog() async {
     if (_members.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Lütfen önce ekibe en az bir kişi ekleyin.'),
+        SnackBar(
+          content: Text(
+            context.tr('Lütfen önce ekibe en az bir kişi ekleyin.'),
+          ),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -306,7 +328,8 @@ class _HomePageState extends State<HomePage> {
       order.remove(first);
       order.insert(0, first);
       final title = result['title'] as String;
-      final effort = (result['effortPoints'] as int?) ?? suggestTaskEffort(title);
+      final effort =
+          (result['effortPoints'] as int?) ?? suggestTaskEffort(title);
       final category = (result['category'] as String?) ?? 'Genel';
       final note = (result['note'] as String?) ?? '';
 
@@ -336,7 +359,9 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (context) => AddMemberByIdDialog(
         existingNames: _memberNames,
-        existingMemberIds: _members.map((m) => m.memberId.toUpperCase()).toSet(),
+        existingMemberIds: _members
+            .map((m) => m.memberId.toUpperCase())
+            .toSet(),
         existingUids: _members.map((m) => m.uid).whereType<String>().toSet(),
         currentUid: _user?.uid,
         onLookupUser: _ctrl.findUserByIdOrEmail,
@@ -421,7 +446,7 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Expanded(
                     child: Text(
-                      title,
+                      ctx.tr(title),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -441,7 +466,7 @@ class _HomePageState extends State<HomePage> {
                   padding: const EdgeInsets.symmetric(vertical: 28),
                   child: Center(
                     child: Text(
-                      emptyText,
+                      ctx.tr(emptyText),
                       style: const TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
@@ -458,7 +483,9 @@ class _HomePageState extends State<HomePage> {
                         margin: const EdgeInsets.only(bottom: 10),
                         child: ListTile(
                           leading: CircleAvatar(
-                            backgroundColor: AppColors.effortBg(task.effortPoints),
+                            backgroundColor: AppColors.effortBg(
+                              task.effortPoints,
+                            ),
                             child: Text(
                               '${task.effortPoints}',
                               style: TextStyle(
@@ -468,11 +495,13 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ),
                           title: Text(
-                            task.title,
+                            ctx.tr(task.title),
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: Text(
-                            'Sıra: ${task.currentMember} · ${effortDifficultyLabel(task.effortPoints)}',
+                            ctx.tr(
+                              'Sıra: ${task.currentMember} · ${effortDifficultyLabel(task.effortPoints)}',
+                            ),
                             style: const TextStyle(fontSize: 12),
                           ),
                           trailing: FilledButton.tonal(
@@ -480,7 +509,7 @@ class _HomePageState extends State<HomePage> {
                               Navigator.pop(ctx);
                               _completeTaskWithRating(task);
                             },
-                            child: const Text('Tamamla'),
+                            child: Text(ctx.tr('Tamamla')),
                           ),
                         ),
                       );
@@ -527,7 +556,7 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Expanded(
                     child: Text(
-                      title,
+                      ctx.tr(title),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -627,7 +656,7 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Ekip Üyeleri (${_members.length})',
+                      context.tr('Ekip Üyeleri (${_members.length})'),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -641,7 +670,7 @@ class _HomePageState extends State<HomePage> {
                       _showAddMemberDialog();
                     },
                     icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                    label: const Text('Kişi Ekle'),
+                    label: Text(context.tr('Kişi Ekle')),
                   ),
                 ],
               ),
@@ -670,9 +699,11 @@ class _HomePageState extends State<HomePage> {
                           m.name,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        subtitle: Text(m.role),
+                        subtitle: Text(context.tr(m.role)),
                         trailing: Text(
-                          '${_history.where((h) => h.member == m.name).length} görev',
+                          context.tr(
+                            '${_history.where((h) => h.member == m.name).length} görev',
+                          ),
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -759,13 +790,16 @@ class _HomePageState extends State<HomePage> {
                     _ctrl.setTabIndex(_activeGroupId != null ? 2 : 3),
                 onToggleTheme: toggleAppThemeMode,
                 onSignOut: _signOut,
+                onSettings: _showAppSettings,
                 onInfo: () => showAboutDialog(
                   context: context,
                   applicationName: 'Sıra Kimde?',
                   applicationVersion: '2.4',
-                  children: const [
+                  children: [
                     Text(
-                      'Ortak görevleri, projeleri ve sorumlulukları adil paylaş.',
+                      context.tr(
+                        'Ortak görevleri, projeleri ve sorumlulukları adil paylaş.',
+                      ),
                     ),
                   ],
                 ),
@@ -831,13 +865,25 @@ class _HomePageState extends State<HomePage> {
 
     switch (_tab) {
       case 0:
-        return KeyedSubtree(key: const ValueKey('tasks'), child: _buildTasksPage());
+        return KeyedSubtree(
+          key: const ValueKey('tasks'),
+          child: _buildTasksPage(),
+        );
       case 1:
-        return KeyedSubtree(key: const ValueKey('history'), child: _buildHistoryPage());
+        return KeyedSubtree(
+          key: const ValueKey('history'),
+          child: _buildHistoryPage(),
+        );
       case 2:
-        return KeyedSubtree(key: const ValueKey('team'), child: _buildTeamPage());
+        return KeyedSubtree(
+          key: const ValueKey('team'),
+          child: _buildTeamPage(),
+        );
       default:
-        return KeyedSubtree(key: const ValueKey('profile'), child: _buildMyProfilePage());
+        return KeyedSubtree(
+          key: const ValueKey('profile'),
+          child: _buildMyProfilePage(),
+        );
     }
   }
 
@@ -877,7 +923,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             Expanded(
               child: Text(
-                'Arama Sonuçları ($total)',
+                context.tr('Arama Sonuçları ($total)'),
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w900,
@@ -891,7 +937,7 @@ class _HomePageState extends State<HomePage> {
                 _ctrl.setSearchQuery('');
               },
               icon: const Icon(Icons.close_rounded, size: 17),
-              label: const Text('Temizle'),
+              label: Text(context.tr('Temizle')),
             ),
           ],
         ),
@@ -899,13 +945,15 @@ class _HomePageState extends State<HomePage> {
         if (total == 0)
           _emptyState(
             Icons.search_off_rounded,
-            'Sonuç bulunamadı',
-            '"$q" ile eşleşen görev, üye, ID veya geçmiş kaydı yok.',
+            context.tr('Sonuç bulunamadı'),
+            context.tr(
+              '"$q" ile eşleşen görev, üye, ID veya geçmiş kaydı yok.',
+            ),
           )
         else ...[
           if (matchedTasks.isNotEmpty) ...[
             Text(
-              'Görevler (${matchedTasks.length})',
+              context.tr('Görevler (${matchedTasks.length})'),
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -918,7 +966,7 @@ class _HomePageState extends State<HomePage> {
           ],
           if (matchedMembers.isNotEmpty) ...[
             Text(
-              'Ekip Üyeleri (${matchedMembers.length})',
+              context.tr('Ekip Üyeleri (${matchedMembers.length})'),
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -945,7 +993,9 @@ class _HomePageState extends State<HomePage> {
                     m.name,
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
-                  subtitle: Text('${m.role} · ID: ${m.memberId}'),
+                  subtitle: Text(
+                    context.tr('${context.tr(m.role)} · ID: ${m.memberId}'),
+                  ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                 ),
               ),
@@ -953,7 +1003,7 @@ class _HomePageState extends State<HomePage> {
           ],
           if (matchedHistory.isNotEmpty) ...[
             Text(
-              'Geçmiş (${matchedHistory.length})',
+              context.tr('Geçmiş (${matchedHistory.length})'),
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -969,7 +1019,7 @@ class _HomePageState extends State<HomePage> {
                     Icons.check_circle_rounded,
                     color: AppColors.secondary,
                   ),
-                  title: Text(h.task),
+                  title: Text(context.tr(h.task)),
                   subtitle: Text('${h.member} · ${_timeLabel(h.time)}'),
                 ),
               ),
@@ -984,56 +1034,104 @@ class _HomePageState extends State<HomePage> {
       await _ctrl.signOut();
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(firebaseAuthErrorMessage(error))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr(firebaseAuthErrorMessage(error)))),
+      );
     }
   }
 
+  void _showAppSettings() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  context.tr('Ayarlar'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
+            ValueListenableBuilder<Locale?>(
+              valueListenable: appLocale,
+              builder: (context, locale, _) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.language_rounded),
+                title: Text(context.tr('Dil')),
+                subtitle: Text(
+                  locale == null
+                      ? context.tr('Cihaz dili')
+                      : context.tr(
+                          locale.languageCode == 'en' ? 'English' : 'Türkçe',
+                        ),
+                ),
+                trailing: const LanguagePickerButton(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showTemplatePacksSheet() {
-    const packs = <({
-      String title,
-      String subtitle,
-      IconData icon,
-      Color color,
-      List<({String title, String category})> items,
-    })>[
-      (
-        title: 'Ev & Mutfak Paketi',
-        subtitle: 'Bulaşık, çöp, ocak/tezgah ve ortak alışveriş sırası',
-        icon: Icons.home_work_rounded,
-        color: AppColors.magenta,
-        items: [
-          (title: 'Çöpü çıkar', category: 'Ev İşi'),
-          (title: 'Mutfak tezgahı & ocak temizliği', category: 'Ev İşi'),
-          (title: 'Market & eksik alışverişi', category: 'Alışveriş'),
-          (title: 'Banyo & lavabo düzeni', category: 'Ev İşi'),
-        ],
-      ),
-      (
-        title: 'Yazılım & Ders Projesi Paketi',
-        subtitle: 'PR inceleme, dokümantasyon, test ve demo hazırlığı',
-        icon: Icons.code_rounded,
-        color: AppColors.cobalt,
-        items: [
-          (title: 'PR inceleme ve kod kontrolü', category: 'Proje'),
-          (title: 'Haftalık sprint & rapor güncellemesi', category: 'Proje'),
-          (title: 'Test & hata kontrolü', category: 'Proje'),
-          (title: 'Sunum ve demo hazırlığı', category: 'Proje'),
-        ],
-      ),
-      (
-        title: 'Hafta Sonu Derin Temizlik',
-        subtitle: 'Buzdolabı, fırın, süpürme ve detaylı ortak alan bakımı',
-        icon: Icons.cleaning_services_rounded,
-        color: AppColors.secondary,
-        items: [
-          (title: 'Buzdolabı içi temizliği', category: 'Ev İşi'),
-          (title: 'Fırın & aspiratör temizliği', category: 'Ev İşi'),
-          (title: 'Tüm odaları süpür ve sil', category: 'Ev İşi'),
-        ],
-      ),
-    ];
+    const packs =
+        <
+          ({
+            String title,
+            String subtitle,
+            IconData icon,
+            Color color,
+            List<({String title, String category})> items,
+          })
+        >[
+          (
+            title: 'Ev & Mutfak Paketi',
+            subtitle: 'Bulaşık, çöp, ocak/tezgah ve ortak alışveriş sırası',
+            icon: Icons.home_work_rounded,
+            color: AppColors.magenta,
+            items: [
+              (title: 'Çöpü çıkar', category: 'Ev İşi'),
+              (title: 'Mutfak tezgahı & ocak temizliği', category: 'Ev İşi'),
+              (title: 'Market & eksik alışverişi', category: 'Alışveriş'),
+              (title: 'Banyo & lavabo düzeni', category: 'Ev İşi'),
+            ],
+          ),
+          (
+            title: 'Yazılım & Ders Projesi Paketi',
+            subtitle: 'PR inceleme, dokümantasyon, test ve demo hazırlığı',
+            icon: Icons.code_rounded,
+            color: AppColors.cobalt,
+            items: [
+              (title: 'PR inceleme ve kod kontrolü', category: 'Proje'),
+              (
+                title: 'Haftalık sprint & rapor güncellemesi',
+                category: 'Proje',
+              ),
+              (title: 'Test & hata kontrolü', category: 'Proje'),
+              (title: 'Sunum ve demo hazırlığı', category: 'Proje'),
+            ],
+          ),
+          (
+            title: 'Hafta Sonu Derin Temizlik',
+            subtitle: 'Buzdolabı, fırın, süpürme ve detaylı ortak alan bakımı',
+            icon: Icons.cleaning_services_rounded,
+            color: AppColors.secondary,
+            items: [
+              (title: 'Buzdolabı içi temizliği', category: 'Ev İşi'),
+              (title: 'Fırın & aspiratör temizliği', category: 'Ev İşi'),
+              (title: 'Tüm odaları süpür ve sil', category: 'Ev İşi'),
+            ],
+          ),
+        ];
 
     showModalBottomSheet<void>(
       context: context,
@@ -1061,7 +1159,7 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: 14),
               Text(
-                'Hazır Görev Paketleri',
+                context.tr('Hazır Görev Paketleri'),
                 style: TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w900,
@@ -1070,7 +1168,9 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Her görev başlığına göre otomatik 1-5 efor seviyesi atanır ve sıraya dağıtılır.',
+                context.tr(
+                  'Her görev başlığına göre otomatik 1-5 efor seviyesi atanır ve sıraya dağıtılır.',
+                ),
                 style: TextStyle(
                   fontSize: 12.5,
                   color: AppColors.inkSecondary(context),
@@ -1086,11 +1186,13 @@ class _HomePageState extends State<HomePage> {
                       child: Icon(pack.icon, color: pack.color),
                     ),
                     title: Text(
-                      pack.title,
+                      context.tr(pack.title),
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                     subtitle: Text(
-                      '${pack.subtitle} (${pack.items.length} görev)',
+                      context.tr(
+                        '${pack.subtitle} (${pack.items.length} görev)',
+                      ),
                       style: const TextStyle(fontSize: 12),
                     ),
                     trailing: FilledButton.tonal(
@@ -1100,15 +1202,17 @@ class _HomePageState extends State<HomePage> {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              added > 0
-                                  ? '$added yeni şablon görev sıraya eklendi!'
-                                  : 'Bu paketteki görevler zaten listende mevcut.',
+                              context.tr(
+                                added > 0
+                                    ? '$added yeni şablon görev sıraya eklendi!'
+                                    : 'Bu paketteki görevler zaten listende mevcut.',
+                              ),
                             ),
                             behavior: SnackBarBehavior.floating,
                           ),
                         );
                       },
-                      child: const Text('Ekle'),
+                      child: Text(context.tr('Ekle')),
                     ),
                   ),
                 ),
@@ -1156,7 +1260,7 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Adalet & Efor Panosu',
+                      context.tr('Adalet & Efor Panosu'),
                       style: TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w900,
@@ -1168,7 +1272,9 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Sıradaki görev önerisi: $fairestName (en düşük toplam efor yükü)',
+                context.tr(
+                  'Sıradaki görev önerisi: $fairestName (en düşük toplam efor yükü)',
+                ),
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -1181,7 +1287,9 @@ class _HomePageState extends State<HomePage> {
                   builder: (_) {
                     final e = efforts[m.name] ?? 0;
                     final avg = ratings[m.name];
-                    final done = _history.where((h) => h.member == m.name).length;
+                    final done = _history
+                        .where((h) => h.member == m.name)
+                        .length;
                     final ratio = maxEffort == 0 ? 0.0 : e / maxEffort;
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -1212,7 +1320,7 @@ class _HomePageState extends State<HomePage> {
                                 ),
                               ),
                               Text(
-                                '$e efor · $done görev${avg != null ? ' · ${avg.toStringAsFixed(1)}★' : ''}',
+                                '${context.tr('$e efor')} · ${context.tr('$done görev')}${avg != null ? ' · ${avg.toStringAsFixed(1)}★' : ''}',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -1228,7 +1336,9 @@ class _HomePageState extends State<HomePage> {
                               value: ratio.clamp(0.05, 1.0),
                               minHeight: 8,
                               backgroundColor: AppColors.muted(context),
-                              valueColor: AlwaysStoppedAnimation<Color>(m.color),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                m.color,
+                              ),
                             ),
                           ),
                         ],
@@ -1249,16 +1359,18 @@ class _HomePageState extends State<HomePage> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                changed > 0
-                                    ? '$changed görevin sırası efor yüküne göre adil dengelendi!'
-                                    : 'Görev sıraları zaten adil dağılmış durumda.',
+                                context.tr(
+                                  changed > 0
+                                      ? '$changed görevin sırası efor yüküne göre adil dengelendi!'
+                                      : 'Görev sıraları zaten adil dağılmış durumda.',
+                                ),
                               ),
                               behavior: SnackBarBehavior.floating,
                             ),
                           );
                         },
                   icon: const Icon(Icons.auto_fix_high_rounded),
-                  label: const Text('Sıraları Efor Yüküne Göre Dengele'),
+                  label: Text(context.tr('Sıraları Efor Yüküne Göre Dengele')),
                 ),
               ),
             ],
@@ -1273,7 +1385,7 @@ class _HomePageState extends State<HomePage> {
     final picked = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: Text('${task.title} · Sırayı Devret'),
+        title: Text(context.tr('${task.title} · Sırayı Devret')),
         children: [
           for (final m in task.members)
             SimpleDialogOption(
@@ -1291,8 +1403,8 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(width: 10),
                   Expanded(child: Text(m)),
                   if (m == task.currentMember)
-                    const Text(
-                      'Mevcut',
+                    Text(
+                      ctx.tr('Mevcut'),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -1310,7 +1422,9 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${task.title} sırası $picked kişisine devredildi.'),
+          content: Text(
+            context.tr('${task.title} sırası $picked kişisine devredildi.'),
+          ),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -1327,14 +1441,14 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text(task.title),
+          title: Text(ctx.tr(task.title)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Zorluk / Efor (${effortDifficultyLabel(effort)})',
+                  ctx.tr('Zorluk / Efor (${effortDifficultyLabel(effort)})'),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
@@ -1354,9 +1468,12 @@ class _HomePageState extends State<HomePage> {
                   initialValue: categories.contains(category)
                       ? category
                       : categories.first,
-                  decoration: const InputDecoration(labelText: 'Kategori'),
+                  decoration: InputDecoration(labelText: ctx.tr('Kategori')),
                   items: categories
-                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .map(
+                        (c) =>
+                            DropdownMenuItem(value: c, child: Text(ctx.tr(c))),
+                      )
                       .toList(),
                   onChanged: (v) {
                     if (v != null) setLocal(() => category = v);
@@ -1366,9 +1483,9 @@ class _HomePageState extends State<HomePage> {
                 TextField(
                   controller: noteCtrl,
                   maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Görev Notu',
-                    hintText: 'Örn. Sadece haftada iki kez',
+                  decoration: InputDecoration(
+                    labelText: ctx.tr('Görev Notu'),
+                    hintText: ctx.tr('Örn. Sadece haftada iki kez'),
                   ),
                 ),
               ],
@@ -1377,11 +1494,11 @@ class _HomePageState extends State<HomePage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Vazgeç'),
+              child: Text(ctx.tr('Vazgeç')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Kaydet'),
+              child: Text(ctx.tr('Kaydet')),
             ),
           ],
         ),
@@ -1431,9 +1548,11 @@ class _HomePageState extends State<HomePage> {
 
     final slides = <SuperAppPromoSlide>[
       SuperAppPromoSlide(
-        badge: spotlightTask != null
-            ? 'SIRADAKİ GÖREV · ${effortDifficultyLabel(spotlightTask.effortPoints).toUpperCase()}'
-            : 'HAZIR ŞABLONLAR',
+        badge: context.tr(
+          spotlightTask != null
+              ? 'SIRADAKİ GÖREV · ${effortDifficultyLabel(spotlightTask.effortPoints).toUpperCase()}'
+              : 'HAZIR ŞABLONLAR',
+        ),
         title: spotlightTask != null
             ? spotlightTask.title
             : 'Tüm görevler tamamlandı!',
@@ -1504,7 +1623,7 @@ class _HomePageState extends State<HomePage> {
             children: [
               Expanded(
                 child: Text(
-                  'Hoş geldin, $_primaryUserName!',
+                  context.tr('Hoş geldin, $_primaryUserName!'),
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w900,
@@ -1523,7 +1642,7 @@ class _HomePageState extends State<HomePage> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  '${_tasks.length} aktif',
+                  context.tr('${_tasks.length} aktif'),
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w900,
@@ -1537,10 +1656,7 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height: 14),
         SuperAppPromoCarousel(slides: slides),
         const SizedBox(height: 18),
-        SuperAppQuickGrid(
-          title: 'Hızlı Araçlar',
-          actions: quickActions,
-        ),
+        SuperAppQuickGrid(title: 'Hızlı Araçlar', actions: quickActions),
         if (_members.isNotEmpty) ...[
           const SizedBox(height: 18),
           Padding(
@@ -1555,7 +1671,7 @@ class _HomePageState extends State<HomePage> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Ekip Efor Özeti',
+                          context.tr('Ekip Efor Özeti'),
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w900,
@@ -1570,16 +1686,21 @@ class _HomePageState extends State<HomePage> {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        changed > 0
-                                            ? '$changed görev adil sıraya göre dengelendi.'
-                                            : 'Görevler zaten dengeli dağılmış durumda.',
+                                        context.tr(
+                                          changed > 0
+                                              ? '$changed görev adil sıraya göre dengelendi.'
+                                              : 'Görevler zaten dengeli dağılmış durumda.',
+                                        ),
                                       ),
                                       behavior: SnackBarBehavior.floating,
                                     ),
                                   );
                                 },
-                          icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
-                          label: const Text('Adil Dengele'),
+                          icon: const Icon(
+                            Icons.auto_fix_high_rounded,
+                            size: 16,
+                          ),
+                          label: Text(context.tr('Adil Dengele')),
                         ),
                       ],
                     ),
@@ -1599,7 +1720,7 @@ class _HomePageState extends State<HomePage> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
-                            '${m.name}: $e efor',
+                            context.tr('${m.name}: $e efor'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
@@ -1622,7 +1743,7 @@ class _HomePageState extends State<HomePage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Görev Sırası (${filteredTasks.length})',
+                context.tr('Görev Sırası (${filteredTasks.length})'),
                 style: TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w900,
@@ -1633,7 +1754,7 @@ class _HomePageState extends State<HomePage> {
               TextButton.icon(
                 onPressed: _showTemplatePacksSheet,
                 icon: const Icon(Icons.playlist_add_rounded, size: 18),
-                label: const Text('Şablon Ekle'),
+                label: Text(context.tr('Şablon Ekle')),
               ),
             ],
           ),
@@ -1645,25 +1766,27 @@ class _HomePageState extends State<HomePage> {
           child: Row(
             children: [
               ChoiceChip(
-                label: const Text('Tümü'),
+                label: Text(context.tr('Tümü')),
                 selected: _taskFilter == 'all',
                 onSelected: (_) => setState(() => _taskFilter = 'all'),
               ),
               const SizedBox(width: 8),
               ChoiceChip(
-                label: Text('Sıramdakiler (${myWaitingTasks.length})'),
+                label: Text(
+                  context.tr('Sıramdakiler (${myWaitingTasks.length})'),
+                ),
                 selected: _taskFilter == 'mine',
                 onSelected: (_) => setState(() => _taskFilter = 'mine'),
               ),
               const SizedBox(width: 8),
               ChoiceChip(
-                label: const Text('Kolay (1-2)'),
+                label: Text(context.tr('Kolay (1-2)')),
                 selected: _taskFilter == 'easy',
                 onSelected: (_) => setState(() => _taskFilter = 'easy'),
               ),
               const SizedBox(width: 8),
               ChoiceChip(
-                label: const Text('Zor (4-5)'),
+                label: Text(context.tr('Zor (4-5)')),
                 selected: _taskFilter == 'hard',
                 onSelected: (_) => setState(() => _taskFilter = 'hard'),
               ),
@@ -1676,16 +1799,16 @@ class _HomePageState extends State<HomePage> {
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: _emptyState(
               Icons.task_alt_rounded,
-              'Bu filtrede görev yok',
-              'Filtreyi değiştirebilir veya + / Şablonlar ile yeni görev ekleyebilirsin.',
+              context.tr('Bu filtrede görev yok'),
+              context.tr(
+                'Filtreyi değiştirebilir veya + / Şablonlar ile yeni görev ekleyebilirsin.',
+              ),
             ),
           )
         else
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Column(
-              children: filteredTasks.map(_taskCard).toList(),
-            ),
+            child: Column(children: filteredTasks.map(_taskCard).toList()),
           ),
       ],
     );
@@ -1743,7 +1866,9 @@ class _HomePageState extends State<HomePage> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              '${effortDifficultyLabel(task.effortPoints)} · ${task.effortPoints} efor',
+                              context.tr(
+                                '${effortDifficultyLabel(task.effortPoints)} · ${task.effortPoints} efor',
+                              ),
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -1780,7 +1905,10 @@ class _HomePageState extends State<HomePage> {
                     if (value == 'skip') {
                       final groupId = _activeGroupId;
                       if (groupId != null && task.id != null) {
-                        await _repo.skipTurn(groupId: groupId, taskId: task.id!);
+                        await _repo.skipTurn(
+                          groupId: groupId,
+                          taskId: task.id!,
+                        );
                         return;
                       }
                       _ctrl.skipTaskTurn(task);
@@ -1798,23 +1926,23 @@ class _HomePageState extends State<HomePage> {
                     }
                   },
                   itemBuilder: (context) => [
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'skip',
-                      child: Text('Sırayı atla'),
+                      child: Text(context.tr('Sırayı atla')),
                     ),
                     if (_activeGroupId == null && task.members.length > 1)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'transfer',
-                        child: Text('Sırayı devret (Takas)'),
+                        child: Text(context.tr('Sırayı devret (Takas)')),
                       ),
                     if (_activeGroupId == null)
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'edit',
-                        child: Text('Zorluk / Not düzenle'),
+                        child: Text(context.tr('Zorluk / Not düzenle')),
                       ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'delete',
-                      child: Text('Görevi sil'),
+                      child: Text(context.tr('Görevi sil')),
                     ),
                   ],
                 ),
@@ -1858,8 +1986,8 @@ class _HomePageState extends State<HomePage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'ŞİMDİKİ SIRA',
+                          Text(
+                            context.tr('ŞİMDİKİ SIRA'),
                             style: TextStyle(
                               fontSize: 10,
                               letterSpacing: 1.0,
@@ -1896,7 +2024,9 @@ class _HomePageState extends State<HomePage> {
               children: [
                 Expanded(
                   child: Text(
-                    'Sıra: ${task.members.join('  →  ')}',
+                    context.tr('Sıra: {members}', {
+                      'members': task.members.join('  →  '),
+                    }),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1909,7 +2039,7 @@ class _HomePageState extends State<HomePage> {
                 FilledButton.icon(
                   onPressed: () => _completeTaskWithRating(task),
                   icon: const Icon(Icons.check_rounded, size: 18),
-                  label: const Text('Tamamladım'),
+                  label: Text(context.tr('Tamamladım')),
                 ),
               ],
             ),
@@ -1925,18 +2055,21 @@ class _HomePageState extends State<HomePage> {
       decoration: BoxDecoration(
         color: AppColors.secondarySurface(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.secondary.withValues(alpha: .25),
-        ),
+        border: Border.all(color: AppColors.secondary.withValues(alpha: .25)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.lightbulb_outline_rounded, color: AppColors.secondary),
+          const Icon(
+            Icons.lightbulb_outline_rounded,
+            color: AppColors.secondary,
+          ),
           const SizedBox(width: 11),
           Expanded(
             child: Text(
-              'İpucu: Profil sekmesinde kendi Kullanıcı ID\'ni görebilir, Gruplar sekmesinden arkadaşlarını ID ile gerçek ekibe ekleyebilirsin.',
+              context.tr(
+                'İpucu: Profil sekmesinde kendi Kullanıcı ID\'ni görebilir, Gruplar sekmesinden arkadaşlarını ID ile gerçek ekibe ekleyebilirsin.',
+              ),
               style: TextStyle(
                 height: 1.4,
                 fontSize: 12.5,
@@ -1954,7 +2087,7 @@ class _HomePageState extends State<HomePage> {
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
       children: [
         Text(
-          'Görev Geçmişi',
+          context.tr('Görev Geçmişi'),
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
@@ -1963,20 +2096,24 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Tamamlanan görevleri ve kimin yaptığını burada görebilirsin.',
+          context.tr(
+            'Tamamlanan görevleri ve kimin yaptığını burada görebilirsin.',
+          ),
           style: TextStyle(color: AppColors.inkSecondary(context)),
         ),
         const SizedBox(height: 18),
         if (_history.isEmpty)
           _emptyState(
             Icons.history_rounded,
-            'Henüz geçmiş yok',
-            'Bir görevi tamamladığında burada görünecek.',
+            context.tr('Henüz geçmiş yok'),
+            context.tr('Bir görevi tamamladığında burada görünecek.'),
           )
         else
           ..._history.map((entry) {
             final profile = _getMemberProfile(entry.member);
-            final ratingText = entry.rating != null ? ' • ${entry.rating}★' : '';
+            final ratingText = entry.rating != null
+                ? ' • ${entry.rating}★'
+                : '';
             return Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: Padding(
@@ -2007,7 +2144,9 @@ class _HomePageState extends State<HomePage> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${entry.member} tamamladı · ${entry.effortPoints} efor$ratingText',
+                            context.tr(
+                              '${entry.member} tamamladı · ${entry.effortPoints} efor$ratingText',
+                            ),
                             style: TextStyle(
                               fontSize: 12,
                               color: AppColors.inkSecondary(context),
@@ -2083,7 +2222,7 @@ class _HomePageState extends State<HomePage> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Ekibimiz',
+              context.tr('Ekibimiz'),
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
@@ -2095,7 +2234,7 @@ class _HomePageState extends State<HomePage> {
                 FilledButton.tonalIcon(
                   onPressed: _showAddMemberDialog,
                   icon: const Icon(Icons.person_add_alt_1, size: 17),
-                  label: const Text('Kişi Ekle'),
+                  label: Text(context.tr('Kişi Ekle')),
                 ),
                 const SizedBox(width: 8),
                 Container(
@@ -2108,7 +2247,7 @@ class _HomePageState extends State<HomePage> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    '${_members.length} Üye',
+                    context.tr('${_members.length} Üye'),
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -2122,7 +2261,9 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Herkesin kendi hesabına ait benzersiz bir ID\'si vardır. Kişiyi eklemek için ID\'sini yazıp bulabilirsin.',
+          context.tr(
+            'Herkesin kendi hesabına ait benzersiz bir ID\'si vardır. Kişiyi eklemek için ID\'sini yazıp bulabilirsin.',
+          ),
           style: TextStyle(color: AppColors.inkSecondary(context)),
         ),
         const SizedBox(height: 14),
@@ -2131,9 +2272,7 @@ class _HomePageState extends State<HomePage> {
           decoration: BoxDecoration(
             color: AppColors.primarySurface(context),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: AppColors.primary.withValues(alpha: .25),
-            ),
+            border: Border.all(color: AppColors.primary.withValues(alpha: .25)),
           ),
           child: Row(
             children: [
@@ -2144,7 +2283,7 @@ class _HomePageState extends State<HomePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Senin Kullanıcı ID\'n: $_myUserCode',
+                      context.tr('Senin Kullanıcı ID\'n: $_myUserCode'),
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
@@ -2152,7 +2291,9 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                     Text(
-                      'Arkadaşına bu ID\'yi vererek seni ekibine eklemesini sağlayabilirsin.',
+                      context.tr(
+                        'Arkadaşına bu ID\'yi vererek seni ekibine eklemesini sağlayabilirsin.',
+                      ),
                       style: TextStyle(
                         fontSize: 11.5,
                         color: AppColors.inkSecondary(context),
@@ -2166,12 +2307,14 @@ class _HomePageState extends State<HomePage> {
                   Clipboard.setData(ClipboardData(text: _myUserCode));
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Kullanıcı ID kopyalandı: $_myUserCode'),
+                      content: Text(
+                        context.tr('Kullanıcı ID kopyalandı: $_myUserCode'),
+                      ),
                     ),
                   );
                 },
                 icon: const Icon(Icons.copy_rounded, size: 16),
-                label: const Text('Kopyala'),
+                label: Text(context.tr('Kopyala')),
               ),
             ],
           ),
@@ -2236,7 +2379,9 @@ class _HomePageState extends State<HomePage> {
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
-                              '${_history.where((h) => h.member == _members[i].name).length} Görev',
+                              context.tr(
+                                '${_history.where((h) => h.member == _members[i].name).length} Görev',
+                              ),
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 color: AppColors.primary,
@@ -2285,7 +2430,7 @@ class _HomePageState extends State<HomePage> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Profilim',
+              context.tr('Profilim'),
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
@@ -2296,7 +2441,7 @@ class _HomePageState extends State<HomePage> {
               initialValue: activeProfile.name,
               onSelected: _ctrl.setActiveProfile,
               icon: const Icon(Icons.switch_account_rounded),
-              tooltip: 'Profili Değiştir',
+              tooltip: context.tr('Profili Değiştir'),
               itemBuilder: (context) => _members
                   .map(
                     (m) => PopupMenuItem(
@@ -2367,7 +2512,7 @@ class _HomePageState extends State<HomePage> {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        activeProfile.role,
+                        context.tr(activeProfile.role),
                         style: TextStyle(
                           fontSize: 12,
                           color: activeProfile.color,
@@ -2384,7 +2529,9 @@ class _HomePageState extends State<HomePage> {
                         Clipboard.setData(ClipboardData(text: idToCopy));
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Kullanıcı ID kopyalandı: $idToCopy'),
+                            content: Text(
+                              context.tr('Kullanıcı ID kopyalandı: $idToCopy'),
+                            ),
                           ),
                         );
                       },
@@ -2445,7 +2592,7 @@ class _HomePageState extends State<HomePage> {
                     OutlinedButton.icon(
                       onPressed: () => _editMemberProfile(activeProfile),
                       icon: const Icon(Icons.edit_note_rounded, size: 20),
-                      label: const Text('Profili Düzenle'),
+                      label: Text(context.tr('Profili Düzenle')),
                     ),
                     OutlinedButton.icon(
                       onPressed: toggleAppThemeMode,
@@ -2456,7 +2603,9 @@ class _HomePageState extends State<HomePage> {
                         size: 18,
                       ),
                       label: Text(
-                        isDarkMode(context) ? 'Aydınlık Mod' : 'Koyu Mod',
+                        context.tr(
+                          isDarkMode(context) ? 'Aydınlık Mod' : 'Koyu Mod',
+                        ),
                       ),
                     ),
                   ],
@@ -2471,11 +2620,13 @@ class _HomePageState extends State<HomePage> {
             Expanded(
               child: _profileStatTile(
                 '$myCompletedCount',
-                'Tamamlanan Görev',
+                context.tr('Tamamlanan Görev'),
                 Icons.emoji_events_rounded,
                 AppColors.warning,
                 onTap: () => _showDemoHistorySheet(
-                  title: '${activeProfile.name} · Tamamlanan Görevler',
+                  title: context.tr(
+                    '${activeProfile.name} · Tamamlanan Görevler',
+                  ),
                   entries: myRecentHistory,
                 ),
               ),
@@ -2484,7 +2635,7 @@ class _HomePageState extends State<HomePage> {
             Expanded(
               child: _profileStatTile(
                 '${_members.length}',
-                'Ekip Üyesi Sayısı',
+                context.tr('Ekip Üyesi Sayısı'),
                 Icons.groups_rounded,
                 AppColors.secondary,
                 onTap: _showDemoMembersSheet,
@@ -2498,13 +2649,15 @@ class _HomePageState extends State<HomePage> {
             Expanded(
               child: _profileStatTile(
                 '$myWaitingCount',
-                'Bekleyen Sıram',
+                context.tr('Bekleyen Sıram'),
                 Icons.access_time_filled_rounded,
                 AppColors.primary,
                 onTap: () => _showDemoTasksSheet(
-                  title: '${activeProfile.name} · Bekleyen Sıradaki Görevler',
+                  title: context.tr(
+                    '${activeProfile.name} · Bekleyen Sıradaki Görevler',
+                  ),
                   tasks: myWaitingTasks,
-                  emptyText: 'Şu anda sıran gelen bir görev yok.',
+                  emptyText: context.tr('Şu anda sıran gelen bir görev yok.'),
                 ),
               ),
             ),
@@ -2512,13 +2665,13 @@ class _HomePageState extends State<HomePage> {
             Expanded(
               child: _profileStatTile(
                 '${_tasks.length}',
-                'Toplam Aktif Görev',
+                context.tr('Toplam Aktif Görev'),
                 Icons.task_alt_rounded,
                 const Color(0xFF0EA5E9),
                 onTap: () => _showDemoTasksSheet(
-                  title: 'Tüm Aktif Görevler (${_tasks.length})',
+                  title: context.tr('Tüm Aktif Görevler (${_tasks.length})'),
                   tasks: _tasks,
-                  emptyText: 'Henüz aktif görev yok.',
+                  emptyText: context.tr('Henüz aktif görev yok.'),
                 ),
               ),
             ),
@@ -2526,7 +2679,7 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(height: 20),
         Text(
-          'Son Etkinliklerim',
+          context.tr('Son Etkinliklerim'),
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w800,
@@ -2537,8 +2690,8 @@ class _HomePageState extends State<HomePage> {
         if (myRecentHistory.isEmpty)
           _emptyState(
             Icons.history_toggle_off_rounded,
-            'Henüz aktivite yok',
-            'Tamamladığınız görevler burada listelenecektir.',
+            context.tr('Henüz aktivite yok'),
+            context.tr('Tamamladığınız görevler burada listelenecektir.'),
           )
         else
           ...myRecentHistory.map(
@@ -2620,7 +2773,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      label,
+                      context.tr(label),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -2849,7 +3002,7 @@ class _MemberProfileSheet extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: onEdit,
                   icon: const Icon(Icons.edit_rounded, size: 18),
-                  label: const Text('Profili Düzenle'),
+                  label: Text(context.tr('Profili Düzenle')),
                 ),
               ),
               if (onDelete != null) ...[
@@ -2872,7 +3025,7 @@ class _MemberProfileSheet extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Son Etkinlikler (${memberHistory.length})',
+                context.tr('Son Etkinlikler (${memberHistory.length})'),
                 style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
@@ -3041,8 +3194,7 @@ class _AddMemberByIdDialogState extends State<AddMemberByIdDialog> {
       if (entry == null) {
         setState(() {
           _searching = false;
-          _errorText =
-              'Bu ID\'ye ait kayıtlı hesap bulunamadı. Kişinin uygulamaya giriş yapıp kendi WT-... ID\'sini sana vermiş olması gerekir.';
+          _errorText = 'Bu ID\'ye ait kayıtlı hesap bulunamadı. Kişinin uygulamaya giriş yapıp kendi WT-... ID\'sini sana vermiş olması gerekir.';
         });
         return;
       }
@@ -3103,14 +3255,16 @@ class _AddMemberByIdDialogState extends State<AddMemberByIdDialog> {
   Widget build(BuildContext context) {
     final found = _foundUser;
     return AlertDialog(
-      title: const Text('ID ile Kişi Bul ve Ekle'),
+      title: Text(context.tr('ID ile Kişi Bul ve Ekle')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Herkesin profilinde kendine özel bir WT-... ID\'si bulunur. Arkadaşının verdiği ID\'yi yazıp Bul\'a bas:',
+              context.tr(
+                'Herkesin profilinde kendine özel bir WT-... ID\'si bulunur. Arkadaşının verdiği ID\'yi yazıp Bul\'a bas:',
+              ),
               style: TextStyle(
                 fontSize: 12.5,
                 color: AppColors.inkSecondary(context),
@@ -3135,9 +3289,9 @@ class _AddMemberByIdDialogState extends State<AddMemberByIdDialog> {
                         });
                       }
                     },
-                    decoration: const InputDecoration(
-                      labelText: 'Kullanıcı ID veya E-posta',
-                      hintText: 'Örn. WT-7K9P2M',
+                    decoration: InputDecoration(
+                      labelText: context.tr('Kullanıcı ID veya E-posta'),
+                      hintText: context.tr('Örn. WT-7K9P2M'),
                     ),
                   ),
                 ),
@@ -3153,7 +3307,7 @@ class _AddMemberByIdDialogState extends State<AddMemberByIdDialog> {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Bul'),
+                        : Text(context.tr('Bul')),
                   ),
                 ),
               ],
@@ -3170,7 +3324,7 @@ class _AddMemberByIdDialogState extends State<AddMemberByIdDialog> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  _errorText!,
+                  context.tr(_errorText!),
                   style: const TextStyle(
                     fontSize: 12.5,
                     color: AppColors.danger,
@@ -3241,17 +3395,22 @@ class _AddMemberByIdDialogState extends State<AddMemberByIdDialog> {
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 initialValue: _selectedRole,
-                decoration: const InputDecoration(labelText: 'Ekip Rolü'),
+                decoration: InputDecoration(labelText: context.tr('Ekip Rolü')),
                 items: _roles
-                    .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                    .map(
+                      (r) => DropdownMenuItem(
+                        value: r,
+                        child: Text(context.tr(r)),
+                      ),
+                    )
                     .toList(),
                 onChanged: (val) {
                   if (val != null) setState(() => _selectedRole = val);
                 },
               ),
               const SizedBox(height: 14),
-              const Text(
-                'Profil Rengi',
+              Text(
+                context.tr('Profil Rengi'),
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
@@ -3283,12 +3442,12 @@ class _AddMemberByIdDialogState extends State<AddMemberByIdDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Vazgeç'),
+          child: Text(context.tr('Vazgeç')),
         ),
         FilledButton(
           key: const Key('member-lookup-add-button'),
           onPressed: found == null ? null : _submit,
-          child: const Text('Ekibe Ekle'),
+          child: Text(context.tr('Ekibe Ekle')),
         ),
       ],
     );
@@ -3359,7 +3518,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Profili Düzenle'),
+      title: Text(context.tr('Profili Düzenle')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -3367,28 +3526,31 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
           children: [
             TextField(
               controller: _nameController,
-              decoration: const InputDecoration(labelText: 'İsim'),
+              decoration: InputDecoration(labelText: context.tr('İsim')),
             ),
             const SizedBox(height: 14),
             TextField(
               controller: _bioController,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Biyografi'),
+              decoration: InputDecoration(labelText: context.tr('Biyografi')),
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _selectedRole,
-              decoration: const InputDecoration(labelText: 'Rol / Unvan'),
+              decoration: InputDecoration(labelText: context.tr('Rol / Unvan')),
               items: _roles
-                  .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                  .map(
+                    (r) =>
+                        DropdownMenuItem(value: r, child: Text(context.tr(r))),
+                  )
                   .toList(),
               onChanged: (val) {
                 if (val != null) setState(() => _selectedRole = val);
               },
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Profil Rengi',
+            Text(
+              context.tr('Profil Rengi'),
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
@@ -3415,19 +3577,16 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Vazgeç'),
+          child: Text(context.tr('Vazgeç')),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Kaydet')),
+        FilledButton(onPressed: _submit, child: Text(context.tr('Kaydet'))),
       ],
     );
   }
 }
 
 class _AddTaskDialog extends StatefulWidget {
-  const _AddTaskDialog({
-    required this.members,
-    this.suggestedMember,
-  });
+  const _AddTaskDialog({required this.members, this.suggestedMember});
 
   final List<String> members;
   final String? suggestedMember;
@@ -3493,7 +3652,7 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Yeni görev oluştur'),
+      title: Text(context.tr('Yeni görev oluştur')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -3503,9 +3662,9 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
               controller: _controller,
               autofocus: true,
               onChanged: _onTitleChanged,
-              decoration: const InputDecoration(
-                labelText: 'Görev adı',
-                hintText: 'Örn. Mutfak temizliği veya PR inceleme',
+              decoration: InputDecoration(
+                labelText: context.tr('Görev adı'),
+                hintText: context.tr('Örn. Mutfak temizliği veya PR inceleme'),
               ),
               onSubmitted: (_) => _submit(),
             ),
@@ -3513,9 +3672,11 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
             DropdownButtonFormField<String>(
               initialValue: _selectedMember,
               decoration: InputDecoration(
-                labelText: 'İlk sıra kimde?',
+                labelText: context.tr('İlk sıra kimde?'),
                 helperText: widget.suggestedMember != null
-                    ? 'Önerilen (en hafif yük): ${widget.suggestedMember}'
+                    ? context.tr(
+                        'Önerilen (en hafif yük): ${widget.suggestedMember}',
+                      )
                     : null,
               ),
               items: widget.members
@@ -3530,9 +3691,12 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _category,
-              decoration: const InputDecoration(labelText: 'Kategori'),
+              decoration: InputDecoration(labelText: context.tr('Kategori')),
               items: _categories
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                  .map(
+                    (c) =>
+                        DropdownMenuItem(value: c, child: Text(context.tr(c))),
+                  )
                   .toList(),
               onChanged: (value) {
                 if (value != null) setState(() => _category = value);
@@ -3540,8 +3704,13 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
             ),
             const SizedBox(height: 14),
             Text(
-              'Otomatik Zorluk: ${effortDifficultyLabel(_effortPoints)} ($_effortPoints efor)',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              context.tr(
+                'Otomatik Zorluk: ${effortDifficultyLabel(_effortPoints)} ($_effortPoints efor)',
+              ),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 8),
             SegmentedButton<int>(
@@ -3561,9 +3730,9 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _noteController,
-              decoration: const InputDecoration(
-                labelText: 'Not (isteğe bağlı)',
-                hintText: 'Örn. Pazar akşamına kadar',
+              decoration: InputDecoration(
+                labelText: context.tr('Not (isteğe bağlı)'),
+                hintText: context.tr('Örn. Pazar akşamına kadar'),
               ),
             ),
           ],
@@ -3572,11 +3741,10 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Vazgeç'),
+          child: Text(context.tr('Vazgeç')),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Oluştur')),
+        FilledButton(onPressed: _submit, child: Text(context.tr('Oluştur'))),
       ],
     );
   }
 }
-

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'app_localization.dart';
 import 'app_theme.dart';
 import 'group_category.dart';
 import 'group_service.dart';
@@ -45,9 +46,69 @@ class _GroupsPageState extends State<GroupsPage> {
   void _showMsg(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.tr(msg))),
+    );
   }
 
+  Future<void> _confirmDeleteGroup(String groupId, String groupName) async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ctx.tr('Grup kalıcı olarak silinsin mi?')),
+        content: Text(
+          ctx.tr(
+            '"$groupName" grubu; üyeleri, görevleri, geçmişi, puanlamaları ve kanıt fotoğraflarıyla birlikte silinecek. Bu işlem geri alınamaz.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(ctx.tr('Vazgeç')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ctx.tr('Kalıcı sil')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await _service.deleteGroup(user: widget.user, groupId: groupId);
+      if (!mounted) return;
+      if (widget.activeGroupId == groupId) {
+        widget.onUseDemoMode?.call();
+      }
+      _showMsg('"$groupName" grubu kalıcı olarak silindi.');
+    } catch (error) {
+      _showMsg('Grup silinemedi: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _shareInviteCode(String groupName, GroupCategory category, String code) {
+    SharePlus.instance.share(
+      ShareParams(
+        text: context.tr(
+          'Sıra Kimde? "{name}" ({category}) ekibine katıl! Davet kodu: {code}',
+          {
+            'name': groupName,
+            'category': context.tr(category.label),
+            'code': code,
+          },
+        ),
+      ),
+    );
+  }
   Future<void> _openCreateGroupSheet({GroupCategory? initialCategory}) async {
     if (_busy) return;
     final res = await showModalBottomSheet<_CreateGroupData>(
@@ -74,8 +135,14 @@ class _GroupsPageState extends State<GroupsPage> {
         isPublic: res.isPublic,
         seedStarterTasks: res.seedStarterTasks,
       );
+      if (!mounted) return;
       widget.onGroupSelected?.call(groupId);
-      _showMsg('${res.name} (${res.category.label}) oluşturuldu!');
+      _showMsg(
+        context.tr('{name} ({category}) oluşturuldu!', {
+          'name': res.name,
+          'category': context.tr(res.category.label),
+        }),
+      );
     } catch (e) {
       _showMsg(e.toString());
     } finally {
@@ -88,28 +155,28 @@ class _GroupsPageState extends State<GroupsPage> {
     final code = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Davet Koduyla Katıl'),
+        title: Text(context.tr('Davet Koduyla Katıl')),
         content: TextField(
           controller: _inviteCodeController,
           autofocus: true,
           textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-            labelText: 'Davet Kodu',
-            hintText: 'Örn. 7K9P2M',
-            prefixIcon: Icon(Icons.vpn_key_outlined),
+          decoration: InputDecoration(
+            labelText: context.tr('Davet Kodu'),
+            hintText: context.tr('Örn. 7K9P2M'),
+            prefixIcon: const Icon(Icons.vpn_key_outlined),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('İptal'),
+            child: Text(context.tr('İptal')),
           ),
           FilledButton(
             onPressed: () {
               final val = _inviteCodeController.text.trim().toUpperCase();
               if (val.isNotEmpty) Navigator.pop(ctx, val);
             },
-            child: const Text('Önizle'),
+            child: Text(context.tr('Önizle')),
           ),
         ],
       ),
@@ -130,9 +197,12 @@ class _GroupsPageState extends State<GroupsPage> {
         user: widget.user,
         code: code,
       );
+      if (!mounted) return;
       _inviteCodeController.clear();
       widget.onGroupSelected?.call(groupId);
-      _showMsg('${preview.groupName} grubuna katıldın.');
+      _showMsg(
+        context.tr('"{group}" grubuna katıldın.', {'group': preview.groupName}),
+      );
     } catch (e) {
       _showMsg(e.toString());
     } finally {
@@ -153,8 +223,11 @@ class _GroupsPageState extends State<GroupsPage> {
       if (confirmed != true || !mounted) return;
 
       await _service.joinPublicGroup(user: widget.user, groupId: groupId);
+      if (!mounted) return;
       widget.onGroupSelected?.call(groupId);
-      _showMsg('${preview.groupName} ekibine katıldın!');
+      _showMsg(
+        context.tr('"{group}" ekibine katıldın!', {'group': preview.groupName}),
+      );
     } catch (e) {
       _showMsg(e.toString());
     } finally {
@@ -299,8 +372,8 @@ class _GroupsPageState extends State<GroupsPage> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Yeni Ekip\nveya Proje',
+                            Text(
+                              context.tr('Yeni Ekip\nveya Proje'),
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 18,
@@ -318,8 +391,8 @@ class _GroupsPageState extends State<GroupsPage> {
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: const Text(
-                                '+ Oluştur',
+                              child: Text(
+                                context.tr('+ Oluştur'),
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w800,
@@ -373,13 +446,13 @@ class _GroupsPageState extends State<GroupsPage> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
-                                  'Kodla Katıl',
+                                  context.tr('Kodla Katıl'),
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
@@ -387,7 +460,7 @@ class _GroupsPageState extends State<GroupsPage> {
                                   ),
                                 ),
                                 Text(
-                                  'Davet kodu gir',
+                                  context.tr('Davet kodu gir'),
                                   style: TextStyle(
                                     color: Colors.white70,
                                     fontSize: 11,
@@ -451,9 +524,11 @@ class _GroupsPageState extends State<GroupsPage> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
-                                  widget.activeGroupId != null
-                                      ? 'Demo Modu'
-                                      : 'Açık Projeler',
+                                  context.tr(
+                                    widget.activeGroupId != null
+                                        ? 'Demo Modu'
+                                        : 'Açık Projeler',
+                                  ),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
@@ -461,9 +536,11 @@ class _GroupsPageState extends State<GroupsPage> {
                                   ),
                                 ),
                                 Text(
-                                  widget.activeGroupId != null
-                                      ? 'Yerel alana geç'
-                                      : 'Ekip bul & katıl',
+                                  context.tr(
+                                    widget.activeGroupId != null
+                                        ? 'Yerel alana geç'
+                                        : 'Ekip bul & katıl',
+                                  ),
                                   style: const TextStyle(
                                     color: Colors.white70,
                                     fontSize: 11,
@@ -502,7 +579,9 @@ class _GroupsPageState extends State<GroupsPage> {
           color: selected ? null : AppColors.card(context),
           gradient: selected ? gradient : null,
           borderRadius: BorderRadius.circular(18),
-          border: selected ? null : Border.all(color: AppColors.stroke(context)),
+          border: selected
+              ? null
+              : Border.all(color: AppColors.stroke(context)),
           boxShadow: selected
               ? [
                   BoxShadow(
@@ -523,7 +602,7 @@ class _GroupsPageState extends State<GroupsPage> {
             ),
             const SizedBox(height: 5),
             Text(
-              label,
+              context.tr(label),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
@@ -565,7 +644,7 @@ class _GroupsPageState extends State<GroupsPage> {
             ),
             const SizedBox(width: 6),
             Text(
-              label,
+              context.tr(label),
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
@@ -586,7 +665,7 @@ class _GroupsPageState extends State<GroupsPage> {
           return Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
-              child: Text('Gruplar alınamadı: ${snapshot.error}'),
+              child: Text(context.tr('Gruplar alınamadı: ${snapshot.error}')),
             ),
           );
         }
@@ -619,13 +698,15 @@ class _GroupsPageState extends State<GroupsPage> {
                     color: AppColors.primary,
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Bu kategoride henüz grubun yok.',
+                  Text(
+                    context.tr('Bu kategoride henüz grubun yok.'),
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Yukarıdan yeni bir ekip oluşturabilir veya Keşfet sekmesinden açık projelere katılabilirsin.',
+                  Text(
+                    context.tr(
+                      'Yukarıdan yeni bir ekip oluşturabilir veya Keşfet sekmesinden açık projelere katılabilirsin.',
+                    ),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
@@ -636,7 +717,7 @@ class _GroupsPageState extends State<GroupsPage> {
                   OutlinedButton.icon(
                     onPressed: () => setState(() => _section = 'discover'),
                     icon: const Icon(Icons.explore_outlined, size: 18),
-                    label: const Text('Açık Projeleri Keşfet'),
+                    label: Text(context.tr('Açık Projeleri Keşfet')),
                   ),
                 ],
               ),
@@ -668,7 +749,9 @@ class _GroupsPageState extends State<GroupsPage> {
           return Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
-              child: Text('Açık projeler alınamadı: ${snapshot.error}'),
+              child: Text(
+                context.tr('Açık projeler alınamadı: ${snapshot.error}'),
+              ),
             ),
           );
         }
@@ -704,13 +787,15 @@ class _GroupsPageState extends State<GroupsPage> {
                     color: AppColors.secondary,
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Şu an katılabileceğin açık proje yok.',
+                  Text(
+                    context.tr('Şu an katılabileceğin açık proje yok.'),
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Yeni bir ekip kurarken "Keşfet\'te açık olsun" seçeneğini açarak başkalarının seni bulmasını sağlayabilirsin.',
+                  Text(
+                    context.tr(
+                      'Yeni bir ekip kurarken "Keşfet\'te açık olsun" seçeneğini açarak başkalarının seni bulmasını sağlayabilirsin.',
+                    ),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
@@ -719,10 +804,11 @@ class _GroupsPageState extends State<GroupsPage> {
                   ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: () =>
-                        _openCreateGroupSheet(initialCategory: GroupCategory.project),
+                    onPressed: () => _openCreateGroupSheet(
+                      initialCategory: GroupCategory.project,
+                    ),
                     icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('İlk Açık Ekibi Kur'),
+                    label: Text(context.tr('İlk Açık Ekibi Kur')),
                   ),
                 ],
               ),
@@ -731,9 +817,7 @@ class _GroupsPageState extends State<GroupsPage> {
         }
 
         return Column(
-          children: [
-            for (final doc in docs) _buildPublicDiscoverCard(doc),
-          ],
+          children: [for (final doc in docs) _buildPublicDiscoverCard(doc)],
         );
       },
     );
@@ -741,11 +825,13 @@ class _GroupsPageState extends State<GroupsPage> {
 
   Widget _buildGroupTile(QueryDocumentSnapshot doc) {
     final data = (doc.data() as Map<String, dynamic>?) ?? const {};
-    final groupName = data['name'] as String? ?? 'İsimsiz Grup';
+    final groupName = data['name'] as String? ?? context.tr('İsimsiz Grup');
     final category = GroupCategory.fromId(data['category']?.toString());
     final inviteCode = (data['inviteCode'] as String?) ?? '';
     final memberCount = ((data['memberUids'] as List?) ?? const []).length;
     final isSelected = doc.id == widget.activeGroupId;
+    final ownerUid = (data['ownerUid'] as String?) ?? '';
+    final isOwner = ownerUid == widget.user.uid;
     final accent = AppColors.accentForCategory(category.id);
     final soft = AppColors.softForCategory(category.id);
 
@@ -792,39 +878,61 @@ class _GroupsPageState extends State<GroupsPage> {
                       size: 21,
                     ),
                   ),
-                  if (isSelected)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.secondarySoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Text(
-                        'Aktif',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.secondary,
-                        ),
-                      ),
-                    )
-                  else if (inviteCode.isNotEmpty)
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: 'Davet kodunu paylaş',
-                      onPressed: () {
-                        SharePlus.instance.share(
-                          ShareParams(
-                            text:
-                                'Sıra Kimde? "$groupName" (${category.label}) ekibine katıl! Davet kodu: $inviteCode',
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isSelected)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
                           ),
-                        );
-                      },
-                      icon: Icon(Icons.share_rounded, size: 18, color: accent),
-                    ),
+                          decoration: BoxDecoration(
+                            color: AppColors.secondarySoft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            context.tr('Aktif'),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.secondary,
+                            ),
+                          ),
+                        )
+                      else if (inviteCode.isNotEmpty)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: context.tr('Davet kodunu paylaş'),
+                          onPressed: () =>
+                              _shareInviteCode(groupName, category, inviteCode),
+                          icon: Icon(Icons.share_rounded, size: 18, color: accent),
+                        ),
+                      if (isOwner)
+                        PopupMenuButton<String>(
+                          tooltip: context.tr('Grup seçenekleri'),
+                          onSelected: (value) {
+                            if (value == 'share') {
+                              _shareInviteCode(groupName, category, inviteCode);
+                            } else if (value == 'delete') {
+                              _confirmDeleteGroup(doc.id, groupName);
+                            }
+                          },
+                          itemBuilder: (menuContext) => [
+                            if (inviteCode.isNotEmpty)
+                              PopupMenuItem(
+                                value: 'share',
+                                child: Text(menuContext.tr('Davet kodunu paylaş')),
+                              ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text(menuContext.tr('Grubu kalıcı sil')),
+                            ),
+                          ],
+                          icon: Icon(Icons.more_vert_rounded, color: accent),
+                        ),
+                    ],
+                  ),
                 ],
               ),
               Column(
@@ -843,7 +951,9 @@ class _GroupsPageState extends State<GroupsPage> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${category.label} · $memberCount üye',
+                    context.tr(
+                      '${context.tr(category.label)} · $memberCount üye',
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -859,7 +969,7 @@ class _GroupsPageState extends State<GroupsPage> {
                   borderRadius: BorderRadius.circular(8),
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: inviteCode));
-                    _showMsg('Davet kodu kopyalandı: $inviteCode');
+                    _showMsg(context.tr('Davet kodu kopyalandı: $inviteCode'));
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -901,7 +1011,7 @@ class _GroupsPageState extends State<GroupsPage> {
 
   Widget _buildPublicDiscoverCard(QueryDocumentSnapshot doc) {
     final data = (doc.data() as Map<String, dynamic>?) ?? const {};
-    final groupName = data['name'] as String? ?? 'Açık Ekip';
+    final groupName = data['name'] as String? ?? context.tr('Açık Ekip');
     final category = GroupCategory.fromId(data['category']?.toString());
     final description = (data['description'] as String?)?.trim() ?? '';
     final lookingFor = ((data['lookingFor'] as List?) ?? const [])
@@ -953,7 +1063,7 @@ class _GroupsPageState extends State<GroupsPage> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    '$memberCount üye',
+                    context.tr('$memberCount üye'),
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
@@ -1013,7 +1123,7 @@ class _GroupsPageState extends State<GroupsPage> {
                           ? null
                           : () => _previewAndJoinPublic(doc.id),
                       icon: const Icon(Icons.visibility_outlined, size: 17),
-                      label: const Text('Üyeleri Gör & Katıl'),
+                      label: Text(context.tr('Üyeleri Gör & Katıl')),
                     ),
                   ],
                 ),
@@ -1117,7 +1227,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Yeni Grup veya Proje Kur',
+              context.tr('Yeni Grup veya Proje Kur'),
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
@@ -1126,7 +1236,9 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Ev işleri, üniversite dersi, yazılım projesi veya etkinlik için ekip oluştur.',
+              context.tr(
+                'Ev işleri, üniversite dersi, yazılım projesi veya etkinlik için ekip oluştur.',
+              ),
               style: TextStyle(
                 fontSize: 12.5,
                 color: AppColors.inkSecondary(context),
@@ -1144,7 +1256,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
                       size: 16,
                       color: AppColors.accentForCategory(cat.id),
                     ),
-                    label: Text(cat.label),
+                    label: Text(context.tr(cat.label)),
                     selected: _category == cat,
                     onSelected: (_) => setState(() {
                       _category = cat;
@@ -1158,29 +1270,31 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
               controller: _nameCtrl,
               autofocus: true,
               decoration: InputDecoration(
-                labelText: 'Grup / Proje Adı',
+                labelText: context.tr('Grup / Proje Adı'),
                 hintText: _category == GroupCategory.project
-                    ? 'Örn. COMP205 Mobil Ekip'
+                    ? context.tr('Örn. COMP205 Mobil Ekip')
                     : _category == GroupCategory.home
-                    ? 'Örn. Ev 304'
-                    : 'Örn. Bitirme Sunumu Grubu',
+                    ? context.tr('Örn. Ev 304')
+                    : context.tr('Örn. Bitirme Sunumu Grubu'),
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _descCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Kısa Açıklama (isteğe bağlı)',
-                hintText: 'Ne üzerine çalışıyorsunuz? Kimleri arıyorsunuz?',
+              decoration: InputDecoration(
+                labelText: context.tr('Kısa Açıklama (isteğe bağlı)'),
+                hintText: context.tr(
+                  'Ne üzerine çalışıyorsunuz? Kimleri arıyorsunuz?',
+                ),
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _skillsCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Aranan Roller / Beceriler (virgülle)',
-                hintText: 'Örn. Flutter, UI/UX, Sunum, Araştırma',
+              decoration: InputDecoration(
+                labelText: context.tr('Aranan Roller / Beceriler (virgülle)'),
+                hintText: context.tr('Örn. Flutter, UI/UX, Sunum, Araştırma'),
               ),
             ),
             const SizedBox(height: 10),
@@ -1188,12 +1302,14 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
               contentPadding: EdgeInsets.zero,
               value: _isPublic,
               onChanged: (v) => setState(() => _isPublic = v),
-              title: const Text(
-                'Keşfet\'te açık olsun',
+              title: Text(
+                context.tr('Keşfet\'te açık olsun'),
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
               ),
-              subtitle: const Text(
-                'Birbirini tanımayan kullanıcılar grubu görüp katılabilir.',
+              subtitle: Text(
+                context.tr(
+                  'Birbirini tanımayan kullanıcılar grubu görüp katılabilir.',
+                ),
                 style: TextStyle(fontSize: 11.5),
               ),
             ),
@@ -1201,8 +1317,8 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
               contentPadding: EdgeInsets.zero,
               value: _seedStarterTasks,
               onChanged: (v) => setState(() => _seedStarterTasks = v),
-              title: const Text(
-                'Örnek başlangıç görevleri ekle',
+              title: Text(
+                context.tr('Örnek başlangıç görevleri ekle'),
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
               ),
             ),
@@ -1213,7 +1329,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
               child: FilledButton.icon(
                 onPressed: _submit,
                 icon: const Icon(Icons.rocket_launch_rounded, size: 19),
-                label: const Text('Oluştur ve Başla'),
+                label: Text(context.tr('Oluştur ve Başla')),
               ),
             ),
           ],
@@ -1231,12 +1347,14 @@ class _InvitePreviewDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sorted = [...preview.members]
-      ..sort((a, b) => compareMemberRecommendations(
-            leftName: a['displayName']?.toString() ?? '',
-            leftRating: MemberRatingSummary.fromProfileData(a),
-            rightName: b['displayName']?.toString() ?? '',
-            rightRating: MemberRatingSummary.fromProfileData(b),
-          ));
+      ..sort(
+        (a, b) => compareMemberRecommendations(
+          leftName: a['displayName']?.toString() ?? '',
+          leftRating: MemberRatingSummary.fromProfileData(a),
+          rightName: b['displayName']?.toString() ?? '',
+          rightRating: MemberRatingSummary.fromProfileData(b),
+        ),
+      );
 
     return AlertDialog(
       title: Row(
@@ -1257,7 +1375,9 @@ class _InvitePreviewDialog extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${preview.category.label} · ${preview.memberCount} üye',
+                context.tr(
+                  '${context.tr(preview.category.label)} · ${preview.memberCount} üye',
+                ),
                 style: const TextStyle(
                   fontSize: 12,
                   color: AppColors.textSecondary,
@@ -1266,10 +1386,7 @@ class _InvitePreviewDialog extends StatelessWidget {
               ),
               if (preview.description.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(
-                  preview.description,
-                  style: const TextStyle(fontSize: 13),
-                ),
+                Text(preview.description, style: const TextStyle(fontSize: 13)),
               ],
               if (preview.lookingFor.isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -1286,13 +1403,13 @@ class _InvitePreviewDialog extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 12),
-              const Text(
-                'Mevcut Üyeler & Akran Puanları',
+              Text(
+                context.tr('Mevcut Üyeler & Akran Puanları'),
                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 6),
               if (sorted.isEmpty)
-                const Text('Üye önizleme bilgisi henüz yok.')
+                Text(context.tr('Üye önizleme bilgisi henüz yok.'))
               else
                 for (final m in sorted)
                   Builder(
@@ -1302,14 +1419,15 @@ class _InvitePreviewDialog extends StatelessWidget {
                       final summary = MemberRatingSummary.fromProfileData(m);
                       final ratingText = summary.count > 0
                           ? '${summary.average.toStringAsFixed(1)} ★ (${summary.count})'
-                          : 'Puan yok';
+                          : context.tr('Puan yok');
                       return ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: CircleAvatar(
                           radius: 17,
-                          backgroundColor:
-                              AppColors.softForCategory(preview.category.id),
+                          backgroundColor: AppColors.softForCategory(
+                            preview.category.id,
+                          ),
                           child: Text(
                             name.isNotEmpty ? name[0].toUpperCase() : '?',
                             style: TextStyle(
@@ -1324,7 +1442,7 @@ class _InvitePreviewDialog extends StatelessWidget {
                           name,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        subtitle: Text('$role · $ratingText'),
+                        subtitle: Text('${context.tr(role)} · $ratingText'),
                       );
                     },
                   ),
@@ -1335,11 +1453,11 @@ class _InvitePreviewDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Vazgeç'),
+          child: Text(context.tr('Vazgeç')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Ekibe Katıl'),
+          child: Text(context.tr('Ekibe Katıl')),
         ),
       ],
     );

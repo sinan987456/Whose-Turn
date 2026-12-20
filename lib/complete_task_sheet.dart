@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'app_localization.dart';
 import 'app_theme.dart';
 
 class CompleteTaskResult {
@@ -119,7 +120,7 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Fotoğraf seçilemedi: $e')),
+        SnackBar(content: Text(context.tr('Fotoğraf seçilemedi: $e'))),
       );
     } finally {
       if (mounted) setState(() => _pickingPhoto = false);
@@ -171,7 +172,7 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        widget.taskTitle,
+                        context.tr(widget.taskTitle),
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -180,7 +181,7 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Tamamlayan: ${widget.memberName}',
+                        context.tr('Tamamlayan: ${widget.memberName}'),
                         style: TextStyle(
                           fontSize: 13,
                           color: AppColors.inkSecondary(context),
@@ -193,7 +194,7 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
             ),
             const SizedBox(height: 18),
             Text(
-              'Efor Puanı',
+              context.tr('Efor Puanı'),
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 color: AppColors.ink(context),
@@ -214,7 +215,7 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
             if (widget.showRating) ...[
               const SizedBox(height: 16),
               Text(
-                'Görev Puanı',
+                context.tr('Görev Puanı'),
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   color: AppColors.ink(context),
@@ -238,7 +239,7 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
               ),
               const SizedBox(height: 10),
               Text(
-                'Hızlı Etiketler',
+                context.tr('Hızlı Etiketler'),
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -252,7 +253,7 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
                 children: quickFeedbackTags.map((tag) {
                   final selected = _selectedTags.contains(tag);
                   return FilterChip(
-                    label: Text(tag),
+                    label: Text(context.tr(tag)),
                     selected: selected,
                     onSelected: (val) => setState(() {
                       if (val) {
@@ -269,15 +270,15 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
             TextField(
               controller: _noteCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Tamamlama Notu (isteğe bağlı)',
-                hintText: 'Örn. Tezgah ve ocak silindi.',
+              decoration: InputDecoration(
+                labelText: context.tr('Tamamlama Notu (isteğe bağlı)'),
+                hintText: context.tr('Örn. Tezgah ve ocak silindi.'),
               ),
             ),
             if (widget.showNoteAndPhoto) ...[
               const SizedBox(height: 14),
               Text(
-                'Fotoğraf Kanıtı (isteğe bağlı)',
+                context.tr('Fotoğraf Kanıtı (isteğe bağlı)'),
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   color: AppColors.ink(context),
@@ -320,7 +321,7 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
                           ? null
                           : () => _pickPhoto(ImageSource.gallery),
                       icon: const Icon(Icons.photo_library_outlined, size: 18),
-                      label: const Text('Galeriden Seç'),
+                      label: Text(context.tr('Galeriden Seç')),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -330,7 +331,7 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
                           ? null
                           : () => _pickPhoto(ImageSource.camera),
                       icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                      label: const Text('Kamera'),
+                      label: Text(context.tr('Kamera')),
                     ),
                   ),
                 ],
@@ -353,7 +354,7 @@ class _CompleteTaskSheetState extends State<_CompleteTaskSheet> {
                   ),
                 ),
                 icon: const Icon(Icons.check_rounded),
-                label: const Text('Kaydet ve Tamamla'),
+                label: Text(context.tr('Kaydet ve Tamamla')),
               ),
             ),
           ],

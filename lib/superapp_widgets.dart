@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_localization.dart';
 import 'app_theme.dart';
 
 class SuperAppHeader extends StatelessWidget {
@@ -12,6 +13,7 @@ class SuperAppHeader extends StatelessWidget {
     required this.onAvatarTap,
     required this.onSignOut,
     required this.onInfo,
+    this.onSettings,
     this.onToggleTheme,
     this.gradient = AppColors.magentaGradient,
     super.key,
@@ -25,6 +27,7 @@ class SuperAppHeader extends StatelessWidget {
   final VoidCallback onAvatarTap;
   final VoidCallback onSignOut;
   final VoidCallback onInfo;
+  final VoidCallback? onSettings;
   final VoidCallback? onToggleTheme;
   final LinearGradient gradient;
 
@@ -93,7 +96,7 @@ class SuperAppHeader extends StatelessWidget {
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
-                              modeLabel,
+                              context.tr(modeLabel),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 11,
@@ -104,10 +107,25 @@ class SuperAppHeader extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 4),
+                    IconButton(
+                      key: const Key('settings-button'),
+                      tooltip: context.tr('Ayarlar'),
+                      onPressed: onSettings,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      icon: const Icon(
+                        Icons.settings_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
                     IconButton(
                       key: const Key('theme-toggle-button'),
-                      tooltip: dark ? 'Aydınlık Mod' : 'Koyu Mod',
+                      tooltip: context.tr(dark ? 'Aydınlık Mod' : 'Koyu Mod'),
                       onPressed: onToggleTheme ?? toggleAppThemeMode,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -124,7 +142,7 @@ class SuperAppHeader extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                     ),
                     IconButton(
-                      tooltip: 'Bilgi',
+                      tooltip: context.tr('Bilgi'),
                       onPressed: onInfo,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -139,7 +157,7 @@ class SuperAppHeader extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                     ),
                     IconButton(
-                      tooltip: 'Çıkış yap',
+                      tooltip: context.tr('Çıkış yap'),
                       onPressed: onSignOut,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -192,7 +210,7 @@ class SuperAppHeader extends StatelessWidget {
                             color: AppColors.ink(context),
                           ),
                           decoration: InputDecoration(
-                            hintText: searchHint,
+                            hintText: context.tr(searchHint),
                             hintStyle: TextStyle(
                               fontSize: 13.5,
                               color: AppColors.inkMuted(context),
@@ -301,7 +319,9 @@ class SuperAppPromoCarousel extends StatefulWidget {
 }
 
 class _SuperAppPromoCarouselState extends State<SuperAppPromoCarousel> {
-  late final PageController _controller = PageController(viewportFraction: 0.90);
+  late final PageController _controller = PageController(
+    viewportFraction: 0.90,
+  );
   int _page = 0;
 
   @override
@@ -374,7 +394,7 @@ class _SuperAppPromoCarouselState extends State<SuperAppPromoCarousel> {
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
-                                slide.badge,
+                                context.tr(slide.badge),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 10.5,
@@ -387,7 +407,7 @@ class _SuperAppPromoCarouselState extends State<SuperAppPromoCarousel> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  slide.title,
+                                  context.tr(slide.title),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -403,7 +423,7 @@ class _SuperAppPromoCarouselState extends State<SuperAppPromoCarousel> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        slide.subtitle,
+                                        context.tr(slide.subtitle),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -426,7 +446,7 @@ class _SuperAppPromoCarouselState extends State<SuperAppPromoCarousel> {
                                         borderRadius: BorderRadius.circular(14),
                                       ),
                                       child: Text(
-                                        slide.ctaLabel,
+                                        context.tr(slide.ctaLabel),
                                         style: TextStyle(
                                           color: slide.gradient.colors.first,
                                           fontSize: 11.5,
@@ -506,7 +526,7 @@ class SuperAppQuickGrid extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            title,
+            context.tr(title),
             style: TextStyle(
               fontSize: 19,
               fontWeight: FontWeight.w900,
@@ -570,11 +590,7 @@ class SuperAppQuickGrid extends StatelessWidget {
                         color: item.color.withValues(alpha: dark ? .22 : .14),
                         borderRadius: BorderRadius.circular(13),
                       ),
-                      child: Icon(
-                        item.icon,
-                        color: item.color,
-                        size: 23,
-                      ),
+                      child: Icon(item.icon, color: item.color, size: 23),
                     ),
                   ),
                 ),
@@ -609,7 +625,7 @@ class SuperAppQuickGrid extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              item.label,
+              context.tr(item.label),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
@@ -766,7 +782,7 @@ class SuperAppBottomNav extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                label,
+                context.tr(label),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

@@ -161,6 +161,7 @@ void main() {
     var selectedTab = 0;
     var searched = '';
     var actionTapped = false;
+    var settingsTapped = false;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -177,6 +178,7 @@ void main() {
                 onAvatarTap: () {},
                 onSignOut: () {},
                 onInfo: () {},
+                onSettings: () => settingsTapped = true,
               ),
               Expanded(
                 child: ListView(
@@ -220,6 +222,9 @@ void main() {
         ),
       ),
     );
+
+    await tester.tap(find.byKey(const Key('settings-button')));
+    expect(settingsTapped, isTrue);
 
     await tester.enterText(find.byType(TextField), 'bulaşık');
     await tester.pump();
@@ -334,91 +339,93 @@ void main() {
     expect(serializedHistory.effortPoints, 2);
   });
 
-  testWidgets('SiraKimdeApp renders AuthPage via AppRouterDelegate when signed out', (
-    WidgetTester tester,
-  ) async {
-    final controller = AppController(enableFirebaseSync: false);
-    addTearDown(controller.dispose);
+  testWidgets(
+    'SiraKimdeApp renders AuthPage via AppRouterDelegate when signed out',
+    (WidgetTester tester) async {
+      final controller = AppController(enableFirebaseSync: false);
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(SiraKimdeApp(controller: controller));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(SiraKimdeApp(controller: controller));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(AuthPage), findsOneWidget);
-    expect(find.byKey(const Key('auth-email')), findsOneWidget);
-  });
+      expect(find.byType(AuthPage), findsOneWidget);
+      expect(find.byKey(const Key('auth-email')), findsOneWidget);
+    },
+  );
 
-  testWidgets('AddMemberByIdDialog finds a user by ID and adds them without manual ID assignment', (
-    WidgetTester tester,
-  ) async {
-    MemberProfile? addedMember;
+  testWidgets(
+    'AddMemberByIdDialog finds a user by ID and adds them without manual ID assignment',
+    (WidgetTester tester) async {
+      MemberProfile? addedMember;
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: FilledButton(
-                onPressed: () async {
-                  addedMember = await showDialog<MemberProfile>(
-                    context: context,
-                    builder: (_) => AddMemberByIdDialog(
-                      existingNames: const ['Emre'],
-                      existingMemberIds: const {'WT-EMRE01'},
-                      currentUid: 'uid_emre',
-                      onLookupUser: (query) async {
-                        if (query.trim().toUpperCase() == 'WT-SINAN9') {
-                          return const UserDirectoryEntry(
-                            uid: 'uid_sinan',
-                            userCode: 'WT-SINAN9',
-                            displayName: 'Sinan Yılmaz',
-                            email: 'sinan@example.com',
-                          );
-                        }
-                        return null;
-                      },
-                    ),
-                  );
-                },
-                child: const Text('Aç'),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () async {
+                    addedMember = await showDialog<MemberProfile>(
+                      context: context,
+                      builder: (_) => AddMemberByIdDialog(
+                        existingNames: const ['Emre'],
+                        existingMemberIds: const {'WT-EMRE01'},
+                        currentUid: 'uid_emre',
+                        onLookupUser: (query) async {
+                          if (query.trim().toUpperCase() == 'WT-SINAN9') {
+                            return const UserDirectoryEntry(
+                              uid: 'uid_sinan',
+                              userCode: 'WT-SINAN9',
+                              displayName: 'Sinan Yılmaz',
+                              email: 'sinan@example.com',
+                            );
+                          }
+                          return null;
+                        },
+                      ),
+                    );
+                  },
+                  child: const Text('Aç'),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    await tester.tap(find.text('Aç'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Aç'));
+      await tester.pumpAndSettle();
 
-    // Wrong ID shows not-found error and keeps add button disabled.
-    await tester.enterText(
-      find.byKey(const Key('member-lookup-input')),
-      'WT-YOK999',
-    );
-    await tester.tap(find.byKey(const Key('member-lookup-button')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('member-lookup-result')), findsNothing);
-    expect(find.textContaining('bulunamadı'), findsOneWidget);
+      // Wrong ID shows not-found error and keeps add button disabled.
+      await tester.enterText(
+        find.byKey(const Key('member-lookup-input')),
+        'WT-YOK999',
+      );
+      await tester.tap(find.byKey(const Key('member-lookup-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('member-lookup-result')), findsNothing);
+      expect(find.textContaining('bulunamadı'), findsOneWidget);
 
-    // Real friend's ID finds their account and adds them with their own ID.
-    await tester.enterText(
-      find.byKey(const Key('member-lookup-input')),
-      'WT-SINAN9',
-    );
-    await tester.tap(find.byKey(const Key('member-lookup-button')));
-    await tester.pumpAndSettle();
+      // Real friend's ID finds their account and adds them with their own ID.
+      await tester.enterText(
+        find.byKey(const Key('member-lookup-input')),
+        'WT-SINAN9',
+      );
+      await tester.tap(find.byKey(const Key('member-lookup-button')));
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('member-lookup-result')), findsOneWidget);
-    expect(find.text('Sinan Yılmaz'), findsOneWidget);
+      expect(find.byKey(const Key('member-lookup-result')), findsOneWidget);
+      expect(find.text('Sinan Yılmaz'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('member-lookup-add-button')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('member-lookup-add-button')));
+      await tester.pumpAndSettle();
 
-    expect(addedMember, isNotNull);
-    expect(addedMember!.name, 'Sinan Yılmaz');
-    expect(addedMember!.uid, 'uid_sinan');
-    expect(addedMember!.memberId, 'WT-SINAN9');
-  });
+      expect(addedMember, isNotNull);
+      expect(addedMember!.name, 'Sinan Yılmaz');
+      expect(addedMember!.uid, 'uid_sinan');
+      expect(addedMember!.memberId, 'WT-SINAN9');
+    },
+  );
 
   test('AppController template packs, turn transfer, and effort balancing work fairly', () {
     final controller = AppController(enableFirebaseSync: false);

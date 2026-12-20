@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_localization.dart';
 import 'app_theme.dart';
 import 'availability.dart';
 
@@ -67,7 +68,7 @@ class _AvailabilityCardState extends State<AvailabilityCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Haftalık Müsaitlik',
+                        context.tr('Haftalık Müsaitlik'),
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -75,7 +76,9 @@ class _AvailabilityCardState extends State<AvailabilityCard> {
                         ),
                       ),
                       Text(
-                        'Sıra dağıtımı müsait dilimlerine göre yapılır.',
+                        context.tr(
+                          'Sıra dağıtımı müsait dilimlerine göre yapılır.',
+                        ),
                         style: TextStyle(
                           fontSize: 11.5,
                           color: AppColors.inkSecondary(context),
@@ -101,7 +104,7 @@ class _AvailabilityCardState extends State<AvailabilityCard> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
-                      '${widget.availability.totalSlots} dilim',
+                      context.tr('${widget.availability.totalSlots} dilim'),
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -128,7 +131,7 @@ class _AvailabilityCardState extends State<AvailabilityCard> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            slot,
+                            context.tr(slot),
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
@@ -150,7 +153,7 @@ class _AvailabilityCardState extends State<AvailabilityCard> {
                     SizedBox(
                       width: 46,
                       child: Text(
-                        day,
+                        context.tr(day),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: day == todayKey

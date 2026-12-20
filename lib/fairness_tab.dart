@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import 'app_localization.dart';
 import 'app_theme.dart';
 import 'fairness_service.dart';
 
@@ -45,6 +46,7 @@ class _FairnessTabState extends State<FairnessTab> {
     try {
       final report = await _fairnessService.evaluateWithGemini(
         apiKey: widget.geminiApiKey,
+        languageCode: Localizations.localeOf(context).languageCode,
         memberUids: widget.memberUids,
         memberNames: widget.memberNames,
         memberProfiles: widget.memberProfiles,
@@ -120,8 +122,8 @@ class _FairnessTabState extends State<FairnessTab> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Adalet & Denge Skoru',
+                        Text(
+                          context.tr('Adalet & Denge Skoru'),
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 18,
@@ -130,7 +132,7 @@ class _FairnessTabState extends State<FairnessTab> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          report.summary,
+                          context.tr(report.summary),
                           style: TextStyle(
                             fontSize: 12.5,
                             color: Colors.white.withValues(alpha: .9),
@@ -149,10 +151,7 @@ class _FairnessTabState extends State<FairnessTab> {
                   const SizedBox(width: 8),
                   _heroKpi('${report.totalEffort}', 'Toplam Efor'),
                   const SizedBox(width: 8),
-                  _heroKpi(
-                    hasApiKey ? 'AI Hazır' : 'Oto Motor',
-                    'Analiz Modu',
-                  ),
+                  _heroKpi(hasApiKey ? 'AI Hazır' : 'Oto Motor', 'Analiz Modu'),
                 ],
               ),
               const SizedBox(height: 14),
@@ -173,11 +172,13 @@ class _FairnessTabState extends State<FairnessTab> {
                             )
                           : const Icon(Icons.auto_awesome_rounded, size: 18),
                       label: Text(
-                        _isAnalyzing
-                            ? 'Analiz ediliyor...'
-                            : hasApiKey
-                                ? 'Gemini AI ile Yenile'
-                                : 'Gemini AI Anahtarı Ekle',
+                        context.tr(
+                          _isAnalyzing
+                              ? 'Analiz ediliyor...'
+                              : hasApiKey
+                              ? 'Gemini AI ile Yenile'
+                              : 'Gemini AI Anahtarı Ekle',
+                        ),
                       ),
                     ),
                   ),
@@ -187,7 +188,7 @@ class _FairnessTabState extends State<FairnessTab> {
                       backgroundColor: Colors.white.withValues(alpha: .18),
                       foregroundColor: Colors.white,
                     ),
-                    tooltip: 'Gemini API Anahtarı',
+                    tooltip: context.tr('Gemini API Anahtarı'),
                     onPressed: widget.onConfigureApiKey,
                     icon: const Icon(Icons.key_rounded),
                   ),
@@ -206,7 +207,7 @@ class _FairnessTabState extends State<FairnessTab> {
             ),
             const SizedBox(width: 6),
             Text(
-              'Kaynak: ${report.sourceLabel}',
+              context.tr('Kaynak: ${report.sourceLabel}'),
               style: TextStyle(
                 fontSize: 12,
                 color: AppColors.inkSecondary(context),
@@ -238,7 +239,7 @@ class _FairnessTabState extends State<FairnessTab> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Adalet & Sapma Uyarıları',
+                      context.tr('Adalet & Sapma Uyarıları'),
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         color: AppColors.ink(context),
@@ -251,7 +252,7 @@ class _FairnessTabState extends State<FairnessTab> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(
-                      '• $alert',
+                      context.tr(alert),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: AppColors.ink(context),
@@ -265,7 +266,7 @@ class _FairnessTabState extends State<FairnessTab> {
         ],
         const SizedBox(height: 18),
         Text(
-          'Üye Memnuniyet & Güvenilirlik',
+          context.tr('Üye Memnuniyet & Güvenilirlik'),
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w800,
@@ -278,7 +279,7 @@ class _FairnessTabState extends State<FairnessTab> {
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Text(
-                'Henüz üye verisi bulunmuyor.',
+                context.tr('Henüz üye verisi bulunmuyor.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.inkSecondary(context)),
               ),
@@ -322,7 +323,9 @@ class _FairnessTabState extends State<FairnessTab> {
                                 ),
                               ),
                               Text(
-                                '${metric.completedTasks} görev · ${metric.totalEffort} efor',
+                                context.tr(
+                                  '${metric.completedTasks} görev · ${metric.totalEffort} efor',
+                                ),
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: AppColors.inkSecondary(context),
@@ -366,7 +369,7 @@ class _FairnessTabState extends State<FairnessTab> {
                             'Ağırlıklı Puan',
                             metric.difficultyWeightedScore > 0
                                 ? '${metric.difficultyWeightedScore.toStringAsFixed(1)} ★'
-                                : 'Puan yok',
+                                : context.tr('Puan yok'),
                           ),
                         ),
                       ],
@@ -375,7 +378,10 @@ class _FairnessTabState extends State<FairnessTab> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
                       child: LinearProgressIndicator(
-                        value: (metric.effortSharePercent / 100.0).clamp(0.0, 1.0),
+                        value: (metric.effortSharePercent / 100.0).clamp(
+                          0.0,
+                          1.0,
+                        ),
                         minHeight: 7,
                         backgroundColor: AppColors.muted(context),
                         valueColor: const AlwaysStoppedAnimation<Color>(
@@ -392,7 +398,7 @@ class _FairnessTabState extends State<FairnessTab> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        metric.feedback,
+                        context.tr(metric.feedback),
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AppColors.ink(context),
@@ -409,7 +415,7 @@ class _FairnessTabState extends State<FairnessTab> {
                           for (final tag in metric.topTags)
                             Chip(
                               label: Text(
-                                tag,
+                                context.tr(tag),
                                 style: const TextStyle(fontSize: 11),
                               ),
                               visualDensity: VisualDensity.compact,
@@ -447,7 +453,7 @@ class _FairnessTabState extends State<FairnessTab> {
             ),
             const SizedBox(height: 2),
             Text(
-              label,
+              context.tr(label),
               style: TextStyle(
                 fontSize: 10.5,
                 color: Colors.white.withValues(alpha: .85),
@@ -471,7 +477,7 @@ class _FairnessTabState extends State<FairnessTab> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              label,
+              context.tr(label),
               style: TextStyle(
                 fontSize: 11.5,
                 color: AppColors.inkSecondary(context),

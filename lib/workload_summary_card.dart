@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import 'app_localization.dart';
 import 'app_theme.dart';
 
 class WorkloadSummaryCard extends StatelessWidget {
@@ -63,7 +64,7 @@ class WorkloadSummaryCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'İş Yükü Dağılımı',
+                        context.tr('İş Yükü Dağılımı'),
                         style: TextStyle(
                           fontSize: 15.5,
                           fontWeight: FontWeight.w800,
@@ -71,7 +72,9 @@ class WorkloadSummaryCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${tasks.length} aktif görev · $totalEffort toplam efor',
+                        context.tr(
+                          '${tasks.length} aktif görev · $totalEffort toplam efor',
+                        ),
                         style: TextStyle(
                           fontSize: 11.5,
                           color: AppColors.inkSecondary(context),
@@ -85,7 +88,7 @@ class WorkloadSummaryCard extends StatelessWidget {
             const SizedBox(height: 14),
             if (completedEffort.isEmpty)
               Text(
-                'Henüz üye verisi yok.',
+                context.tr('Henüz üye verisi yok.'),
                 style: TextStyle(color: AppColors.inkSecondary(context)),
               )
             else
@@ -138,7 +141,7 @@ class WorkloadSummaryCard extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  '${entry.value} efor',
+                                  context.tr('${entry.value} efor'),
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,

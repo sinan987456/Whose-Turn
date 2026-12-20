@@ -65,9 +65,11 @@ class FairnessReport {
 
 class FairnessService {
   FairnessService({http.Client? httpClient})
-      : _httpClient = httpClient ?? http.Client();
+    : _httpClient = httpClient ?? http.Client();
 
-  static const String envGeminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
+  static const String envGeminiApiKey = String.fromEnvironment(
+    'GEMINI_API_KEY',
+  );
   static const String defaultModel = 'gemini-2.5-flash';
 
   final http.Client _httpClient;
@@ -95,9 +97,7 @@ class FairnessService {
     final completedTasksByUid = <String, int>{
       for (final uid in uniqueUids) uid: 0,
     };
-    final effortByUid = <String, int>{
-      for (final uid in uniqueUids) uid: 0,
-    };
+    final effortByUid = <String, int>{for (final uid in uniqueUids) uid: 0};
     final weightedReviewSumByUid = <String, double>{
       for (final uid in uniqueUids) uid: 0,
     };
@@ -146,8 +146,10 @@ class FairnessService {
             (weightedReviewSumByUid[uid] ?? 0) + avgReview * difficultyWeight;
         reviewWeightSumByUid[uid] =
             (reviewWeightSumByUid[uid] ?? 0) + difficultyWeight;
-        rawReviewTotalByUid[uid] = (rawReviewTotalByUid[uid] ?? 0) + reviewTotal;
-        rawReviewCountByUid[uid] = (rawReviewCountByUid[uid] ?? 0) + reviewCount;
+        rawReviewTotalByUid[uid] =
+            (rawReviewTotalByUid[uid] ?? 0) + reviewTotal;
+        rawReviewCountByUid[uid] =
+            (rawReviewCountByUid[uid] ?? 0) + reviewCount;
       } else {
         final completedAt = _parseTimestamp(item['completedAt']);
         if (completedAt != null &&
@@ -214,14 +216,16 @@ class FairnessService {
       final name = memberNames[uid] ?? uid;
       final tasksDone = completedTasksByUid[uid] ?? 0;
       final effort = effortByUid[uid] ?? 0;
-      final effortShare =
-          totalEffort > 0 ? (effort / totalEffort) * 100.0 : expectedShare;
+      final effortShare = totalEffort > 0
+          ? (effort / totalEffort) * 100.0
+          : expectedShare;
       if (totalEffort > 0) {
         totalDeviation += (effortShare - expectedShare).abs();
       }
 
-      final memberSummary =
-          MemberRatingSummary.fromProfileData(memberProfiles[uid]);
+      final memberSummary = MemberRatingSummary.fromProfileData(
+        memberProfiles[uid],
+      );
       final reviewCount = rawReviewCountByUid[uid] ?? 0;
       final reviewAvg = reviewCount > 0
           ? (rawReviewTotalByUid[uid] ?? 0) / reviewCount
@@ -261,9 +265,13 @@ class FairnessService {
       final qualityComponent = blendedFiveStar > 0
           ? (blendedFiveStar / 5.0) * 70.0
           : (tasksDone > 0 ? 52.0 : 35.0);
-      final workloadComponent =
-          totalEffort > 0 ? (min(shareRatio, 1.0) * 30.0) : 25.0;
-      final satisfaction = (qualityComponent + workloadComponent).clamp(0.0, 100.0);
+      final workloadComponent = totalEffort > 0
+          ? (min(shareRatio, 1.0) * 30.0)
+          : 25.0;
+      final satisfaction = (qualityComponent + workloadComponent).clamp(
+        0.0,
+        100.0,
+      );
 
       final sortedTags = tagCountsByUid[uid]!.entries.toList()
         ..sort((a, b) => b.value.compareTo(a.value));
@@ -300,20 +308,23 @@ class FairnessService {
 
     metrics.sort((a, b) => b.satisfactionScore.compareTo(a.satisfactionScore));
 
-    final maxDeviation = memberCount > 1 ? 200.0 * (memberCount - 1) / memberCount : 100.0;
+    final maxDeviation = memberCount > 1
+        ? 200.0 * (memberCount - 1) / memberCount
+        : 100.0;
     final balanceScore = totalEffort == 0 || memberCount <= 1
         ? 100
-        : (100.0 - (totalDeviation / maxDeviation) * 100.0)
-            .round()
-            .clamp(0, 100);
+        : (100.0 - (totalDeviation / maxDeviation) * 100.0).round().clamp(
+            0,
+            100,
+          );
 
     final summary = totalEffort == 0
         ? 'Henüz tamamlanmış görev yok. Görev tamamlandıkça iş yükü dengesi ve memnuniyet skorları hesaplanacak.'
         : balanceScore >= 80
-            ? 'Grup içi görev ve efor dağılımı oldukça dengeli (%$balanceScore).'
-            : balanceScore >= 55
-                ? 'İş yükü dağılımında orta düzeyde fark var (%$balanceScore denge).'
-                : 'Bazı üyeler eforun büyük kısmını üstleniyor (%$balanceScore denge); sıra dağılımı önerilir.';
+        ? 'Grup içi görev ve efor dağılımı oldukça dengeli (%$balanceScore).'
+        : balanceScore >= 55
+        ? 'İş yükü dağılımında orta düzeyde fark var (%$balanceScore denge).'
+        : 'Bazı üyeler eforun büyük kısmını üstleniyor (%$balanceScore denge); sıra dağılımı önerilir.';
 
     return FairnessReport(
       groupBalanceScore: balanceScore,
@@ -369,6 +380,7 @@ class FairnessService {
     required Map<String, Map<String, dynamic>> memberProfiles,
     required List<Map<String, dynamic>> historyItems,
     String model = defaultModel,
+    String languageCode = 'tr',
     DateTime? now,
   }) async {
     final baseline = computeDeterministicReport(
@@ -383,6 +395,7 @@ class FairnessService {
     if (trimmedKey.isEmpty || baseline.memberMetrics.isEmpty) {
       return baseline;
     }
+    final responseLanguage = languageCode == 'en' ? 'English' : 'Turkish';
 
     // KVKK compliance: anonymize UIDs & display names before sending to Gemini.
     final aliasToUid = <String, String>{};
@@ -413,32 +426,28 @@ class FairnessService {
       });
     }
 
-    final prompt = '''
+    final prompt =
+        '''
 You are evaluating shared household/team task fairness for "Whose Turn".
 Return ONLY valid JSON with no extra text.
 Analyze task difficulty (totalEffort vs completedTasks), effortSharePercent vs expectedSharePercent, peerReviewAverage, memberRatingAverage, and topTags.
 Detect potential rating bias (e.g., extreme 1-star or 5-star scores inconsistent with effort/tags).
-All text fields ("summary", "alerts", "feedback") MUST be concise, constructive, and written in Turkish.
+All text fields ("summary", "alerts", "feedback") MUST be concise, constructive, and written in $responseLanguage.
 
 Input data:
-${jsonEncode({
-      'totalCompletedTasks': baseline.totalCompletedTasks,
-      'totalEffort': baseline.totalEffort,
-      'baselineAlerts': baseline.alerts,
-      'members': anonymizedMembers,
-    })}
+${jsonEncode({'totalCompletedTasks': baseline.totalCompletedTasks, 'totalEffort': baseline.totalEffort, 'baselineAlerts': baseline.alerts, 'members': anonymizedMembers})}
 
 Required JSON schema:
 {
   "groupBalanceScore": <int 0-100>,
-  "summary": "<short Turkish summary>",
-  "alerts": ["<optional Turkish alert>"],
+  "summary": "<short $responseLanguage summary>",
+  "alerts": ["<optional $responseLanguage alert>"],
   "memberScores": [
     {
       "id": "member_1",
       "satisfactionScore": <number 0-100>,
       "difficultyWeightedScore": <number 0-5>,
-      "feedback": "<1-2 concise Turkish sentences>"
+      "feedback": "<1-2 concise $responseLanguage sentences>"
     }
   ]
 }
@@ -500,51 +509,56 @@ Required JSON schema:
         }
       }
 
-      final mergedMetrics = baseline.memberMetrics.map((metric) {
-        final ai = aiScoreByUid[metric.uid];
-        if (ai == null) return metric;
-        final aiSatisfaction = (ai['satisfactionScore'] as num?)?.toDouble();
-        final aiWeighted = (ai['difficultyWeightedScore'] as num?)?.toDouble();
-        final aiFeedback = ai['feedback']?.toString().trim();
+      final mergedMetrics =
+          baseline.memberMetrics.map((metric) {
+            final ai = aiScoreByUid[metric.uid];
+            if (ai == null) return metric;
+            final aiSatisfaction = (ai['satisfactionScore'] as num?)
+                ?.toDouble();
+            final aiWeighted = (ai['difficultyWeightedScore'] as num?)
+                ?.toDouble();
+            final aiFeedback = ai['feedback']?.toString().trim();
 
-        return MemberFairnessMetric(
-          uid: metric.uid,
-          displayName: metric.displayName,
-          completedTasks: metric.completedTasks,
-          totalEffort: metric.totalEffort,
-          effortSharePercent: metric.effortSharePercent,
-          expectedSharePercent: metric.expectedSharePercent,
-          peerReviewAverage: metric.peerReviewAverage,
-          peerReviewCount: metric.peerReviewCount,
-          memberRatingAverage: metric.memberRatingAverage,
-          memberRatingCount: metric.memberRatingCount,
-          difficultyWeightedScore: aiWeighted != null
-              ? aiWeighted.clamp(0.0, 5.0)
-              : metric.difficultyWeightedScore,
-          satisfactionScore: aiSatisfaction != null
-              ? aiSatisfaction.clamp(0.0, 100.0)
-              : metric.satisfactionScore,
-          topTags: metric.topTags,
-          feedback: (aiFeedback != null && aiFeedback.isNotEmpty)
-              ? aiFeedback
-              : metric.feedback,
-        );
-      }).toList()
-        ..sort((a, b) => b.satisfactionScore.compareTo(a.satisfactionScore));
+            return MemberFairnessMetric(
+              uid: metric.uid,
+              displayName: metric.displayName,
+              completedTasks: metric.completedTasks,
+              totalEffort: metric.totalEffort,
+              effortSharePercent: metric.effortSharePercent,
+              expectedSharePercent: metric.expectedSharePercent,
+              peerReviewAverage: metric.peerReviewAverage,
+              peerReviewCount: metric.peerReviewCount,
+              memberRatingAverage: metric.memberRatingAverage,
+              memberRatingCount: metric.memberRatingCount,
+              difficultyWeightedScore: aiWeighted != null
+                  ? aiWeighted.clamp(0.0, 5.0)
+                  : metric.difficultyWeightedScore,
+              satisfactionScore: aiSatisfaction != null
+                  ? aiSatisfaction.clamp(0.0, 100.0)
+                  : metric.satisfactionScore,
+              topTags: metric.topTags,
+              feedback: (aiFeedback != null && aiFeedback.isNotEmpty)
+                  ? aiFeedback
+                  : metric.feedback,
+            );
+          }).toList()..sort(
+            (a, b) => b.satisfactionScore.compareTo(a.satisfactionScore),
+          );
 
       final aiBalance = (parsedJson['groupBalanceScore'] as num?)?.round();
       final aiSummary = parsedJson['summary']?.toString().trim();
       final rawAlerts = parsedJson['alerts'];
       final aiAlerts = rawAlerts is List
           ? rawAlerts
-              .map((e) => e.toString().trim())
-              .where((e) => e.isNotEmpty)
-              .toList()
+                .map((e) => e.toString().trim())
+                .where((e) => e.isNotEmpty)
+                .toList()
           : baseline.alerts;
 
       return FairnessReport(
-        groupBalanceScore:
-            aiBalance != null ? aiBalance.clamp(0, 100) : baseline.groupBalanceScore,
+        groupBalanceScore: aiBalance != null
+            ? aiBalance.clamp(0, 100)
+            : baseline.groupBalanceScore,
         totalEffort: baseline.totalEffort,
         totalCompletedTasks: baseline.totalCompletedTasks,
         sourceLabel: 'Gemini AI ($model)',
@@ -603,7 +617,9 @@ Required JSON schema:
         return fallback;
       }
 
-      final text = _extractGeminiText(jsonDecode(utf8.decode(response.bodyBytes)));
+      final text = _extractGeminiText(
+        jsonDecode(utf8.decode(response.bodyBytes)),
+      );
       final json = text != null ? _parseJsonObject(text) : null;
       final effort = (json?['effort'] as num?)?.round();
       if (effort == null) return fallback;

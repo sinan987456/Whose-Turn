@@ -1222,6 +1222,21 @@ class GroupService {
     });
   }
 
+  Future<void> deleteGroup({
+    required User user,
+    required String groupId,
+  }) async {
+    final groupRef = _groups.doc(groupId);
+    final snap = await groupRef.get();
+    if (!snap.exists) return;
+    final data = snap.data() as Map<String, dynamic>?;
+    final ownerUid = data?['ownerUid'] as String?;
+    if (ownerUid != null && ownerUid != user.uid) {
+      throw GroupServiceError('Sadece grup sahibi grubu silebilir.');
+    }
+    await groupRef.delete();
+  }
+
   Future<void> leaveGroup({
     required User user,
     required String groupId,
