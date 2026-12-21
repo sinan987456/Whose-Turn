@@ -900,7 +900,7 @@ class _GroupsPageState extends State<GroupsPage> {
                             ),
                           ),
                         )
-                      else if (inviteCode.isNotEmpty)
+                      else if (!isOwner && inviteCode.isNotEmpty)
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           tooltip: context.tr('Davet kodunu paylaş'),

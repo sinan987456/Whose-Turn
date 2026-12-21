@@ -1227,14 +1227,76 @@ class GroupService {
     required String groupId,
   }) async {
     final groupRef = _groups.doc(groupId);
-    final snap = await groupRef.get();
-    if (!snap.exists) return;
-    final data = snap.data() as Map<String, dynamic>?;
-    final ownerUid = data?['ownerUid'] as String?;
+    final groupSnapshot = await groupRef.get();
+    if (!groupSnapshot.exists) {
+      throw GroupServiceError('Grup bulunamadı.');
+    }
+
+    final groupData = groupSnapshot.data() as Map<String, dynamic>? ?? const {};
+    final ownerUid = groupData['ownerUid'] as String?;
     if (ownerUid != null && ownerUid != user.uid) {
       throw GroupServiceError('Sadece grup sahibi grubu silebilir.');
     }
+
+    final history = await groupRef.collection('history').get();
+    final hasStorageProofs = history.docs.any((entry) {
+      final data = entry.data();
+      final path = data['proofStoragePath']?.toString().trim() ?? '';
+      return path.isNotEmpty;
+    });
+    if (hasStorageProofs) {
+      await _deleteStorageContents(_storage.ref('groups/$groupId/proofs'));
+    }
+
+    final members = await groupRef.collection('members').get();
+    for (final member in members.docs) {
+      await _deleteCollectionContents(member.reference.collection('ratings'));
+    }
+
+    for (final entry in history.docs) {
+      await _deleteCollectionContents(entry.reference.collection('reviews'));
+    }
+
+    await _deleteCollectionContents(groupRef.collection('members'));
+    await _deleteCollectionContents(groupRef.collection('tasks'));
+    await _deleteCollectionContents(groupRef.collection('history'));
     await groupRef.delete();
+  }
+
+  Future<void> _deleteCollectionContents(
+    CollectionReference<Map<String, dynamic>> collection,
+  ) async {
+    while (true) {
+      final page = await collection.limit(400).get();
+      if (page.docs.isEmpty) return;
+
+      final batch = _firestore.batch();
+      for (final doc in page.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
+  }
+
+  Future<void> _deleteStorageContents(Reference directory) async {
+    final ListResult result;
+    try {
+      result = await directory.listAll();
+    } on FirebaseException catch (error) {
+      if (error.code == 'object-not-found' ||
+          error.code == 'bucket-not-found' ||
+          error.code == 'unknown') {
+        return;
+      }
+      rethrow;
+    }
+
+    for (final item in result.items) {
+      await item.delete();
+    }
+    for (final prefix in result.prefixes) {
+      await _deleteStorageContents(prefix);
+    }
   }
 
   Future<void> leaveGroup({
