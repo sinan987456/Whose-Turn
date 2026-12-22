@@ -484,4 +484,40 @@ void main() {
     await loadSavedAppThemeMode();
     expect(appThemeMode.value, ThemeMode.dark);
   });
+
+  test('AppController rates teammate performance and blocks self-rating', () {
+    final controller = AppController(enableFirebaseSync: false);
+    addTearDown(controller.dispose);
+
+    controller.addMember(
+      MemberProfile(
+        name: 'Sinan',
+        memberId: 'WT-SINAN1',
+        color: profileColors.first,
+      ),
+    );
+
+    // Self-rating is rejected
+    final selfRated = controller.rateMemberPerformance(
+      targetMemberName: 'Sinan',
+      raterName: 'Sinan',
+      stars: 5,
+    );
+    expect(selfRated, isFalse);
+
+    // Peer rating succeeds and updates profile average
+    final ok = controller.rateMemberPerformance(
+      targetMemberName: 'Sinan',
+      raterName: controller.primaryUserName,
+      stars: 5,
+      tags: const ['Güvenilir', 'Hızlı'],
+      comment: 'Çok düzenli çalışıyor',
+    );
+    expect(ok, isTrue);
+
+    final sinan = controller.getMemberProfile('Sinan');
+    expect(sinan.averagePerformanceRating, 5.0);
+    expect(sinan.performanceRatingCount, 1);
+    expect(sinan.performanceRatings.first.comment, 'Çok düzenli çalışıyor');
+  });
 }

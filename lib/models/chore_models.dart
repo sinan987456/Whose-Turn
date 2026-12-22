@@ -13,6 +13,50 @@ const List<Color> profileColors = [
   Color(0xFF70D6B0),
 ];
 
+const List<String> performanceRatingTags = <String>[
+  'Güvenilir',
+  'Hızlı',
+  'Temiz İş',
+  'İletişimi İyi',
+  'Takım Oyuncusu',
+];
+
+class MemberPerformanceRating {
+  MemberPerformanceRating({
+    required this.raterName,
+    required this.stars,
+    this.tags = const <String>[],
+    this.comment = '',
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now();
+
+  final String raterName;
+  final int stars;
+  final List<String> tags;
+  final String comment;
+  final DateTime createdAt;
+
+  Map<String, dynamic> toMap() => {
+    'raterName': raterName,
+    'stars': stars,
+    'tags': tags,
+    'comment': comment,
+    'createdAt': Timestamp.fromDate(createdAt),
+  };
+
+  factory MemberPerformanceRating.fromMap(Map<String, dynamic> map) {
+    final ts = map['createdAt'];
+    final rawTags = (map['tags'] as List<dynamic>? ?? const []);
+    return MemberPerformanceRating(
+      raterName: (map['raterName'] as String?) ?? 'Üye',
+      stars: ((map['stars'] as num?)?.toInt() ?? 5).clamp(1, 5),
+      tags: rawTags.map((e) => e.toString()).toList(),
+      comment: (map['comment'] as String?) ?? '',
+      createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
+    );
+  }
+}
+
 class MemberProfile {
   MemberProfile({
     required this.name,
@@ -21,10 +65,14 @@ class MemberProfile {
     String? memberId,
     this.role = 'Üye',
     this.bio = 'Ev işlerinde düzenli ve sorumluluk sahibiyim.',
+    List<String>? skills,
+    List<MemberPerformanceRating>? performanceRatings,
     DateTime? joinedAt,
   }) : memberId = (memberId != null && memberId.trim().isNotEmpty)
            ? memberId.trim().toUpperCase()
            : GroupService.generateUserCode(uid ?? name),
+       skills = skills ?? const <String>[],
+       performanceRatings = performanceRatings ?? <MemberPerformanceRating>[],
        joinedAt = joinedAt ?? DateTime.now();
 
   final String? uid;
@@ -33,9 +81,19 @@ class MemberProfile {
   Color color;
   String role;
   String bio;
+  List<String> skills;
+  List<MemberPerformanceRating> performanceRatings;
   DateTime joinedAt;
 
   String get avatarText => name.isNotEmpty ? name[0].toUpperCase() : '?';
+
+  int get performanceRatingCount => performanceRatings.length;
+
+  double? get averagePerformanceRating {
+    if (performanceRatings.isEmpty) return null;
+    final total = performanceRatings.fold<int>(0, (acc, r) => acc + r.stars);
+    return total / performanceRatings.length;
+  }
 
   Map<String, dynamic> toMap() => {
     'uid': uid,
@@ -44,11 +102,16 @@ class MemberProfile {
     'colorValue': color.toARGB32(),
     'role': role,
     'bio': bio,
+    'skills': skills,
+    'performanceRatings': performanceRatings.map((r) => r.toMap()).toList(),
     'joinedAt': Timestamp.fromDate(joinedAt),
   };
 
   factory MemberProfile.fromMap(Map<String, dynamic> map) {
     final ts = map['joinedAt'];
+    final rawSkills = (map['skills'] as List<dynamic>? ?? const []);
+    final rawRatings =
+        (map['performanceRatings'] as List<dynamic>? ?? const []);
     return MemberProfile(
       uid: map['uid'] as String?,
       name: (map['name'] as String?) ?? 'Üye',
@@ -56,6 +119,11 @@ class MemberProfile {
       color: Color((map['colorValue'] as int?) ?? 0xFF8B7CFF),
       role: (map['role'] as String?) ?? 'Üye',
       bio: (map['bio'] as String?) ?? '',
+      skills: rawSkills.map((e) => e.toString()).toList(),
+      performanceRatings: rawRatings
+          .whereType<Map<String, dynamic>>()
+          .map(MemberPerformanceRating.fromMap)
+          .toList(),
       joinedAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
     );
   }

@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 
+import 'ai_chatbot_service.dart';
+import 'ai_chatbot_sheet.dart';
+import 'ai_recommendation_service.dart';
 import 'app_localization.dart';
 import 'app_theme.dart';
 import 'authentication.dart';
@@ -402,6 +405,12 @@ class _HomePageState extends State<HomePage> {
           Navigator.pop(context);
           _editMemberProfile(member);
         },
+        onRate: member.name == _activeProfileName
+            ? null
+            : () {
+                Navigator.pop(context);
+                _showRateMemberDialog(member);
+              },
         onDelete: _members.length > 1
             ? () {
                 Navigator.pop(context);
@@ -411,6 +420,157 @@ class _HomePageState extends State<HomePage> {
         timeLabel: _timeLabel,
       ),
     );
+  }
+
+  Future<void> _showRateMemberDialog(MemberProfile member) async {
+    var stars = 5;
+    final selectedTags = <String>{};
+    final commentCtrl = TextEditingController();
+
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(ctx.tr('${member.name} · Performans Puanla')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ctx.tr('Ekip arkadaşının görev performansını puanla:'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.inkSecondary(ctx),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (index) {
+                    final value = index + 1;
+                    return IconButton(
+                      onPressed: () => setLocal(() => stars = value),
+                      icon: Icon(
+                        value <= stars
+                            ? Icons.star_rounded
+                            : Icons.star_border_rounded,
+                        color: AppColors.warning,
+                        size: 32,
+                      ),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: performanceRatingTags.map((tag) {
+                    final active = selectedTags.contains(tag);
+                    return FilterChip(
+                      label: Text(ctx.tr(tag)),
+                      selected: active,
+                      onSelected: (v) => setLocal(() {
+                        if (v) {
+                          selectedTags.add(tag);
+                        } else {
+                          selectedTags.remove(tag);
+                        }
+                      }),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: commentCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: ctx.tr('Kısa yorum (isteğe bağlı)'),
+                    hintText: ctx.tr('Örn. Görevlerini zamanında ve özenli yapıyor.'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(ctx.tr('Vazgeç')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(ctx.tr('Puanı Kaydet')),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final comment = commentCtrl.text.trim();
+    commentCtrl.dispose();
+    if (submitted == true && mounted) {
+      final ok = _ctrl.rateMemberPerformance(
+        targetMemberName: member.name,
+        raterName: _activeProfileName,
+        stars: stars,
+        tags: selectedTags.toList(),
+        comment: comment,
+      );
+      if (ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('${member.name} için $stars★ performans puanı kaydedildi.'),
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  void _openDemoAiChatbot() {
+    final efforts = _ctrl.memberEffortTotals();
+    final contextData = ChatbotContextData(
+      workspaceName: context.tr('Kişisel Çalışma Alanı'),
+      members: _members
+          .map(
+            (m) => ChatbotMemberSnapshot(
+              name: m.name,
+              role: m.role,
+              skills: m.skills,
+              completedTasks: _history.where((h) => h.member == m.name).length,
+              totalEffort: efforts[m.name] ?? 0,
+              performanceAverage: m.averagePerformanceRating,
+              performanceRatingCount: m.performanceRatingCount,
+            ),
+          )
+          .toList(),
+      tasks: _tasks
+          .map(
+            (t) => ChatbotTaskSnapshot(
+              title: t.title,
+              currentAssignee: t.currentMember,
+              effortPoints: t.effortPoints,
+              category: t.category,
+            ),
+          )
+          .toList(),
+      history: _history
+          .map(
+            (h) => ChatbotHistorySnapshot(
+              taskTitle: h.task,
+              memberName: h.member,
+              effortPoints: h.effortPoints,
+              completedAt: h.time,
+              rating: h.rating,
+              tags: h.tags,
+              note: h.note,
+            ),
+          )
+          .toList(),
+    );
+    showAiChatbotSheet(context, contextData: contextData);
   }
 
   void _showDemoTasksSheet({
@@ -761,6 +921,14 @@ class _HomePageState extends State<HomePage> {
     _showAddTaskDialog();
   }
 
+  void _openActiveAiChatbot() {
+    if (_activeGroupId != null && _workspaceKey.currentState != null) {
+      _workspaceKey.currentState!.openAiChatbot();
+      return;
+    }
+    _openDemoAiChatbot();
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -812,6 +980,41 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ],
+          ),
+          floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+          floatingActionButton: Tooltip(
+            message: context.tr('AI Asistan'),
+            child: Container(
+              key: const Key('ai-chatbot-fab'),
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: AppColors.violetGradient,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.violet.withValues(alpha: .38),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: _openActiveAiChatbot,
+                  child: const Center(
+                    child: Icon(
+                      Icons.smart_toy_rounded,
+                      color: Colors.white,
+                      size: 27,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
           bottomNavigationBar: SuperAppBottomNav(
             currentTab: _tab,
@@ -1632,8 +1835,13 @@ class _HomePageState extends State<HomePage> {
       ),
     ];
 
-    final dark = isDarkMode(context);
     final quickActions = <SuperAppQuickAction>[
+      SuperAppQuickAction(
+        label: 'AI Asistan',
+        icon: Icons.smart_toy_rounded,
+        color: AppColors.violet,
+        onTap: _openDemoAiChatbot,
+      ),
       SuperAppQuickAction(
         label: 'Şablonlar',
         icon: Icons.auto_awesome_motion_rounded,
@@ -1654,12 +1862,6 @@ class _HomePageState extends State<HomePage> {
         onTap: () => setState(() {
           _taskFilter = _taskFilter == 'mine' ? 'all' : 'mine';
         }),
-      ),
-      SuperAppQuickAction(
-        label: dark ? 'Aydınlık' : 'Koyu Mod',
-        icon: dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-        color: dark ? AppColors.warning : AppColors.navy,
-        onTap: toggleAppThemeMode,
       ),
     ];
 
@@ -2381,89 +2583,144 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                for (int i = 0; i < _members.length; i++) ...[
-                  InkWell(
-                    onTap: () => _showProfileBottomSheet(_members[i]),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 22,
-                            backgroundColor: _members[i].color,
-                            child: Text(
-                              _members[i].avatarText,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 17,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 13),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _members[i].name,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.ink(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${_members[i].role} · ID: ${_members[i].memberId}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.inkSecondary(context),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.primarySurface(context),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              context.tr(
-                                '${_history.where((h) => h.member == _members[i].name).length} Görev',
-                              ),
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: AppColors.inkMuted(context),
-                          ),
-                        ],
-                      ),
+        Builder(
+          builder: (context) {
+            final efforts = _ctrl.memberEffortTotals();
+            final rankedRecs = AiRecommendationService.rankTeammatesForProject(
+              candidates: _members
+                  .map(
+                    (m) => TeammateCandidate(
+                      name: m.name,
+                      role: m.role,
+                      skills: m.skills,
+                      averageRating: m.averagePerformanceRating,
+                      ratingCount: m.performanceRatingCount,
+                      completedTasks:
+                          _history.where((h) => h.member == m.name).length,
+                      totalEffort: efforts[m.name] ?? 0,
                     ),
-                  ),
-                  if (i != _members.length - 1) const Divider(height: 20),
-                ],
-              ],
-            ),
-          ),
+                  )
+                  .toList(),
+            );
+            final orderedMembers = rankedRecs
+                .map((r) => _getMemberProfile(r.candidate.name))
+                .toList();
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    for (int i = 0; i < orderedMembers.length; i++) ...[
+                      InkWell(
+                        onTap: () => _showProfileBottomSheet(orderedMembers[i]),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 22,
+                                backgroundColor: orderedMembers[i].color,
+                                child: Text(
+                                  orderedMembers[i].avatarText,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 17,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 13),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      orderedMembers[i].name,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.ink(context),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${orderedMembers[i].role} · ID: ${orderedMembers[i].memberId}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.inkSecondary(context),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  if (orderedMembers[i]
+                                          .averagePerformanceRating !=
+                                      null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.star_rounded,
+                                            size: 14,
+                                            color: AppColors.warning,
+                                          ),
+                                          const SizedBox(width: 2),
+                                          Text(
+                                            '${orderedMembers[i].averagePerformanceRating!.toStringAsFixed(1)} (${orderedMembers[i].performanceRatingCount})',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.ink(context),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primarySurface(context),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      context.tr(
+                                        '${_history.where((h) => h.member == orderedMembers[i].name).length} Görev',
+                                      ),
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(width: 6),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.inkMuted(context),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (i != orderedMembers.length - 1)
+                        const Divider(height: 20),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
         ),
         const SizedBox(height: 15),
         _tipCard(),
@@ -2581,6 +2838,36 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                     ),
+                    if (activeProfile.averagePerformanceRating != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.warningSurface(context),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 14,
+                              color: AppColors.warning,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${activeProfile.averagePerformanceRating!.toStringAsFixed(1)}★ (${activeProfile.performanceRatingCount})',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.ink(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     InkWell(
                       borderRadius: BorderRadius.circular(20),
                       onTap: () {
@@ -2901,6 +3188,7 @@ class _MemberProfileSheet extends StatelessWidget {
     required this.onTapCompleted,
     required this.onTapWaiting,
     required this.onEdit,
+    this.onRate,
     required this.onDelete,
     required this.timeLabel,
   });
@@ -2914,6 +3202,7 @@ class _MemberProfileSheet extends StatelessWidget {
   final VoidCallback onTapCompleted;
   final VoidCallback onTapWaiting;
   final VoidCallback onEdit;
+  final VoidCallback? onRate;
   final VoidCallback? onDelete;
   final String Function(DateTime) timeLabel;
 
@@ -3035,10 +3324,12 @@ class _MemberProfileSheet extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: _sheetStatBox(
-                  '$totalTeamMembers',
-                  'Ekip Üyesi',
-                  Icons.groups_rounded,
-                  AppColors.secondary,
+                  member.averagePerformanceRating != null
+                      ? '${member.averagePerformanceRating!.toStringAsFixed(1)}★'
+                      : '—',
+                  'Performans',
+                  Icons.star_rounded,
+                  AppColors.warning,
                 ),
               ),
               const SizedBox(width: 10),
@@ -3056,7 +3347,18 @@ class _MemberProfileSheet extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          if (onRate != null) ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: onRate,
+                icon: const Icon(Icons.star_rate_rounded, size: 19),
+                label: Text(context.tr('Performansını Puanla')),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           Row(
             children: [
               Expanded(
@@ -3081,6 +3383,80 @@ class _MemberProfileSheet extends StatelessWidget {
               ],
             ],
           ),
+          if (member.performanceRatings.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                context.tr(
+                  'Performans Değerlendirmeleri (${member.performanceRatingCount})',
+                ),
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink(context),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final rev in member.performanceRatings.take(3))
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.muted(context),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          rev.raterName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
+                            color: AppColors.ink(context),
+                          ),
+                        ),
+                        Text(
+                          '${'★' * rev.stars} (${rev.stars}/5)',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.warning,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (rev.tags.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        rev.tags.join(' · '),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                    if (rev.comment.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        rev.comment,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.inkSecondary(context),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
           if (memberHistory.isNotEmpty) ...[
             const SizedBox(height: 20),
             Align(

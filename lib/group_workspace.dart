@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'ai_chatbot_service.dart';
+import 'ai_chatbot_sheet.dart';
 import 'app_localization.dart';
 import 'app_theme.dart';
 import 'availability.dart';
@@ -54,6 +56,15 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
   bool _savingAvailability = false;
   bool _uploadingTask = false;
   String? _ensuredGroupId;
+  GroupSyncState? _latestSyncState;
+  List<QueryDocumentSnapshot> _latestTasks = const <QueryDocumentSnapshot>[];
+  List<QueryDocumentSnapshot> _latestHistory = const <QueryDocumentSnapshot>[];
+
+  void openAiChatbot() {
+    final state = _latestSyncState;
+    if (state == null) return;
+    _openLiveAiChatbot(state, _latestTasks, _latestHistory);
+  }
 
   void _showMsg(String msg) {
     if (!mounted) return;
@@ -701,6 +712,92 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
     }
   }
 
+  void _openLiveAiChatbot(
+    GroupSyncState state,
+    List<QueryDocumentSnapshot> tasks,
+    List<QueryDocumentSnapshot> history,
+  ) {
+    final completedByUid = <String, int>{};
+    final historySnapshots = <ChatbotHistorySnapshot>[];
+
+    for (final doc in history) {
+      final data = (doc.data() as Map<String, dynamic>?) ?? const {};
+      final uid = (data['completedByUid'] as String?) ?? '';
+      final memberName =
+          (data['completedByName'] as String?) ??
+          state.memberNames[uid] ??
+          'Üye';
+      if (uid.isNotEmpty) {
+        completedByUid[uid] = (completedByUid[uid] ?? 0) + 1;
+      }
+      final rawTime = data['completedAt'];
+      final completedAt = rawTime is Timestamp
+          ? rawTime.toDate()
+          : DateTime.now();
+      final reviewCount = (data['reviewCount'] as num?)?.toInt() ?? 0;
+      final reviewTotal = (data['reviewTotal'] as num?)?.toInt() ?? 0;
+      final avgRating = reviewCount > 0 ? (reviewTotal / reviewCount).round() : null;
+      final tagCounts =
+          (data['reviewTagCounts'] as Map<String, dynamic>?) ?? const {};
+
+      historySnapshots.add(
+        ChatbotHistorySnapshot(
+          taskTitle: (data['title'] as String?) ?? 'Görev',
+          memberName: memberName,
+          effortPoints: ((data['effortPoints'] as num?)?.toInt() ?? 1).clamp(1, 5),
+          completedAt: completedAt,
+          rating: avgRating,
+          tags: tagCounts.keys.map((e) => e.toString()).toList(),
+          note: (data['note'] as String?) ?? '',
+        ),
+      );
+    }
+
+    final memberSnapshots = state.memberUids.map((uid) {
+      final profile = state.memberProfiles[uid] ?? const <String, dynamic>{};
+      final ratingTotal = (profile['ratingTotal'] as num?)?.toInt() ?? 0;
+      final ratingCount = (profile['ratingCount'] as num?)?.toInt() ?? 0;
+      final skills = ((profile['skills'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .toList();
+      return ChatbotMemberSnapshot(
+        name: state.memberNames[uid] ?? 'Üye',
+        role: (profile['role'] as String?) ?? 'Üye',
+        skills: skills,
+        completedTasks: completedByUid[uid] ?? 0,
+        totalEffort: state.completedEffortByUid[uid] ?? 0,
+        performanceAverage: ratingCount > 0 ? ratingTotal / ratingCount : null,
+        performanceRatingCount: ratingCount,
+      );
+    }).toList();
+
+    final taskSnapshots = tasks.map((doc) {
+      final data = (doc.data() as Map<String, dynamic>?) ?? const {};
+      final turn = (data['turn'] as num?)?.toInt() ?? 0;
+      final assigneeUid = state.memberUids.isEmpty
+          ? ''
+          : state.memberUids[turn % state.memberUids.length];
+      return ChatbotTaskSnapshot(
+        title: (data['title'] as String?) ?? 'Görev',
+        currentAssignee: state.memberNames[assigneeUid] ?? 'Üye',
+        effortPoints: ((data['effortPoints'] as num?)?.toInt() ?? 1).clamp(1, 5),
+        category: state.category.label,
+      );
+    }).toList();
+
+    showAiChatbotSheet(
+      context,
+      contextData: ChatbotContextData(
+        workspaceName: state.groupName,
+        members: memberSnapshots,
+        tasks: taskSnapshots,
+        history: historySnapshots,
+      ),
+      geminiApiKey: GroupSyncService.geminiApiKey.value,
+      onConfigureApiKey: _configureGeminiApiKey,
+    );
+  }
+
   Future<void> _configureGeminiApiKey() async {
     final ctrl = TextEditingController(
       text: GroupSyncService.geminiApiKey.value,
@@ -818,6 +915,9 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
                       memberDocs: memberDocs,
                       historyDocs: history,
                     );
+                    _latestSyncState = syncState;
+                    _latestTasks = tasks;
+                    _latestHistory = history;
                     _ensureMemberInitialized(syncState);
 
                     if (widget.searchQuery.trim().isNotEmpty) {
@@ -1091,6 +1191,12 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
 
     final quickActions = <SuperAppQuickAction>[
       SuperAppQuickAction(
+        label: 'AI Asistan',
+        icon: Icons.smart_toy_rounded,
+        color: AppColors.violet,
+        onTap: () => _openLiveAiChatbot(state, tasks, history),
+      ),
+      SuperAppQuickAction(
         label: 'Açık İşler',
         icon: Icons.pan_tool_alt_rounded,
         color: AppColors.magenta,
@@ -1110,14 +1216,6 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
         icon: Icons.tune_rounded,
         color: AppColors.cobalt,
         onTap: () => _openGroupSettings(state),
-      ),
-      SuperAppQuickAction(
-        label: isDarkMode(context) ? 'Aydınlık' : 'Koyu Mod',
-        icon: isDarkMode(context)
-            ? Icons.light_mode_rounded
-            : Icons.dark_mode_rounded,
-        color: isDarkMode(context) ? AppColors.warning : AppColors.navy,
-        onTap: toggleAppThemeMode,
       ),
     ];
 

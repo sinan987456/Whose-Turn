@@ -563,6 +563,42 @@ class AppController extends ChangeNotifier {
     _persistPersonalFirestore();
   }
 
+  /// Submits or updates a 1-5 star performance rating for a teammate.
+  /// Returns false if self-rating is attempted or target is not found.
+  bool rateMemberPerformance({
+    required String targetMemberName,
+    required String raterName,
+    required int stars,
+    List<String> tags = const <String>[],
+    String comment = '',
+  }) {
+    if (targetMemberName.trim().toLowerCase() ==
+        raterName.trim().toLowerCase()) {
+      return false;
+    }
+    final idx = _members.indexWhere((m) => m.name == targetMemberName);
+    if (idx == -1) return false;
+    final member = _members[idx];
+    final clampedStars = stars.clamp(1, 5);
+    final updatedRatings = List<MemberPerformanceRating>.from(
+      member.performanceRatings,
+    );
+    updatedRatings.removeWhere((r) => r.raterName == raterName);
+    updatedRatings.insert(
+      0,
+      MemberPerformanceRating(
+        raterName: raterName,
+        stars: clampedStars,
+        tags: List<String>.from(tags),
+        comment: comment.trim(),
+      ),
+    );
+    member.performanceRatings = updatedRatings;
+    notifyListeners();
+    _persistPersonalFirestore();
+    return true;
+  }
+
   Future<UserDirectoryEntry?> findUserByIdOrEmail(String query) {
     return groupService.findUserByIdOrEmail(query);
   }

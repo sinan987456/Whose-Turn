@@ -167,6 +167,22 @@ const _englishTranslations = <String, String>{
   'Profilim': 'My profile',
   'Gruplar': 'Groups',
   'Ayarlar': 'Settings',
+  'AI Asistan': 'AI Assistant',
+  'AI Adalet Asistanı': 'AI Fairness Assistant',
+  'Performans': 'Performance',
+  'Performansını Puanla': 'Rate Performance',
+  'Puanı Kaydet': 'Save Rating',
+  'Güvenilir': 'Reliable',
+  'Temiz İş': 'Clean Work',
+  'İletişimi İyi': 'Good Communication',
+  'Takım Oyuncusu': 'Team Player',
+  'Kısa yorum (isteğe bağlı)': 'Short comment (optional)',
+  'Ekip arkadaşının görev performansını puanla:':
+      'Rate your teammate\'s task performance:',
+  'AI Önerilen Projeler · Ekip puanı ve beceri uyumuna göre sıralandı':
+      'AI Recommended Projects · Ranked by team rating and skill match',
+  'Efor, sıra, performans veya kural sor...':
+      'Ask about effort, turns, performance, or rules...',
   'Tema': 'Theme',
   'Açık tema': 'Light theme',
   'Koyu tema': 'Dark theme',

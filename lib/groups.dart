@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'ai_recommendation_service.dart';
 import 'app_localization.dart';
 import 'app_theme.dart';
 import 'group_category.dart';
@@ -816,8 +817,104 @@ class _GroupsPageState extends State<GroupsPage> {
           );
         }
 
+        final docById = <String, QueryDocumentSnapshot>{
+          for (final d in docs) d.id: d,
+        };
+        final projectCandidates = docs.map((d) {
+          final data = (d.data() as Map<String, dynamic>?) ?? const {};
+          final category = GroupCategory.fromId(data['category']?.toString());
+          final lookingFor = ((data['lookingFor'] as List?) ?? const [])
+              .map((e) => e.toString())
+              .toList();
+          final members = ((data['memberUids'] as List?) ?? const []);
+          final previews =
+              (data['memberPreviews'] as Map<String, dynamic>?) ?? const {};
+          var ratingSum = 0;
+          var ratingCnt = 0;
+          for (final value in previews.values) {
+            if (value is Map<String, dynamic>) {
+              ratingSum += (value['ratingTotal'] as num?)?.toInt() ?? 0;
+              ratingCnt += (value['ratingCount'] as num?)?.toInt() ?? 0;
+            }
+          }
+          return ProjectCandidate(
+            id: d.id,
+            name: (data['name'] as String?) ?? 'Proje',
+            categoryLabel: category.label,
+            description: (data['description'] as String?) ?? '',
+            lookingFor: lookingFor,
+            memberCount: members.length,
+            teamAverageRating: ratingCnt > 0 ? ratingSum / ratingCnt : null,
+          );
+        }).toList();
+
+        final ranked = AiRecommendationService.rankProjectsForUser(
+          projects: projectCandidates,
+        );
+
         return Column(
-          children: [for (final doc in docs) _buildPublicDiscoverCard(doc)],
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.primarySurface(context),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      context.tr(
+                        'AI Önerilen Projeler · Ekip puanı ve beceri uyumuna göre sıralandı',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (final rec in ranked) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4, left: 4),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondarySurface(context),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'AI %${rec.matchPercent} · ${rec.reason}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.secondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _buildPublicDiscoverCard(docById[rec.project.id]!),
+            ],
+          ],
         );
       },
     );
