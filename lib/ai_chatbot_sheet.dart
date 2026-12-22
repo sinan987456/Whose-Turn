@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'ai_chatbot_service.dart';
 import 'app_localization.dart';
@@ -11,6 +12,7 @@ class _ChatBubble {
     this.usedTools = const <String>[],
     this.retrievedSources = const <String>[],
     this.sourceLabel = '',
+    this.suggestedAction = ChatbotSuggestedAction.none,
   });
 
   final bool isUser;
@@ -18,6 +20,7 @@ class _ChatBubble {
   final List<String> usedTools;
   final List<String> retrievedSources;
   final String sourceLabel;
+  final ChatbotSuggestedAction suggestedAction;
 }
 
 Future<void> showAiChatbotSheet(
@@ -25,6 +28,7 @@ Future<void> showAiChatbotSheet(
   required ChatbotContextData contextData,
   String geminiApiKey = '',
   VoidCallback? onConfigureApiKey,
+  int Function()? onBalanceTurns,
   AiChatbotService? service,
 }) {
   return showModalBottomSheet<void>(
@@ -38,6 +42,7 @@ Future<void> showAiChatbotSheet(
       contextData: contextData,
       geminiApiKey: geminiApiKey,
       onConfigureApiKey: onConfigureApiKey,
+      onBalanceTurns: onBalanceTurns,
       service: service ?? AiChatbotService(),
     ),
   );
@@ -49,11 +54,13 @@ class _AiChatbotSheet extends StatefulWidget {
     required this.geminiApiKey,
     required this.service,
     this.onConfigureApiKey,
+    this.onBalanceTurns,
   });
 
   final ChatbotContextData contextData;
   final String geminiApiKey;
   final VoidCallback? onConfigureApiKey;
+  final int Function()? onBalanceTurns;
   final AiChatbotService service;
 
   @override
@@ -67,6 +74,8 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
   bool _sending = false;
 
   static const List<String> _quickPrompts = <String>[
+    'Bu haftanın adil görev planını çıkar',
+    'Aktif görev kuyruğunda dengesizlik var mı?',
     'Bu hafta en çok eforu kim harcadı?',
     'Fırın temizliği sıradaki kime düşmeli?',
     'En yüksek performans puanı kimde?',
@@ -78,16 +87,27 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
   @override
   void initState() {
     super.initState();
+    _addWelcomeMessage();
+  }
+
+  void _addWelcomeMessage() {
     _messages.add(
       _ChatBubble(
         isUser: false,
         text:
-            'Merhaba! Ben Whose Turn AI Asistanı. Ekip efor yükünü, sıradaki adil görevi, performans puanlarını ve kuralları araçlar (Tool-Calling & RAG) ile anlık analiz edebilirim.',
+            'Merhaba! Ben Whose Turn AI Asistanı. 8 araç (Tool-Calling) ve 12 dokümanlık Mini-RAG ile haftalık plan çıkarabilir, kuyruk dengesizliğini tespit edebilir, kişi bazlı performans raporu ve proje eşleşmesi üretebilirim.',
         sourceLabel: widget.geminiApiKey.trim().isNotEmpty
-            ? 'Gemini Tool-Calling Hazır'
-            : 'Yerel Tool-Calling + RAG',
+            ? 'Gemini Tool-Calling (8 Araç) Hazır'
+            : 'Yerel Tool-Calling (8 Araç) + RAG',
       ),
     );
+  }
+
+  void _clearChat() {
+    setState(() {
+      _messages.clear();
+      _addWelcomeMessage();
+    });
   }
 
   @override
@@ -101,6 +121,12 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
     final text = rawText.trim();
     if (text.isEmpty || _sending) return;
     _inputCtrl.clear();
+
+    final historyTurns = _messages
+        .skip(1)
+        .map((m) => ChatTurn(isUser: m.isUser, text: m.text))
+        .toList();
+
     setState(() {
       _sending = true;
       _messages.add(_ChatBubble(isUser: true, text: text));
@@ -111,6 +137,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
       final reply = await widget.service.ask(
         question: text,
         contextData: widget.contextData,
+        conversationHistory: historyTurns,
         apiKey: widget.geminiApiKey,
       );
       if (!mounted) return;
@@ -122,6 +149,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
             usedTools: reply.usedTools,
             retrievedSources: reply.retrievedSources,
             sourceLabel: reply.sourceLabel,
+            suggestedAction: reply.suggestedAction,
           ),
         );
       });
@@ -133,11 +161,31 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
     }
   }
 
+  void _applyBalanceTurns() {
+    final fn = widget.onBalanceTurns;
+    if (fn == null) return;
+    final changed = fn();
+    if (!mounted) return;
+    setState(() {
+      _messages.add(
+        _ChatBubble(
+          isUser: false,
+          text: changed > 0
+              ? 'Tamamdır! $changed görevin sırası en düşük efor yüküne göre adil şekilde güncellendi.'
+              : 'Görev sıraları zaten en dengeli durumda.',
+          usedTools: const ['plan_weekly_schedule'],
+          sourceLabel: 'Uygulama Aksiyonu',
+        ),
+      );
+    });
+    _scrollToBottom();
+  }
+
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollCtrl.hasClients) {
         _scrollCtrl.animateTo(
-          _scrollCtrl.position.maxScrollExtent + 120,
+          _scrollCtrl.position.maxScrollExtent + 140,
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
@@ -148,7 +196,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final height = MediaQuery.of(context).size.height * 0.84;
+    final height = MediaQuery.of(context).size.height * 0.86;
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -167,7 +215,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 12, 8),
+                padding: const EdgeInsets.fromLTRB(18, 12, 8, 8),
                 child: Row(
                   children: [
                     Container(
@@ -196,7 +244,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                             ),
                           ),
                           Text(
-                            '${widget.contextData.workspaceName} · Tool-Calling + RAG',
+                            '${widget.contextData.workspaceName} · 8 Tool + RAG',
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
@@ -205,6 +253,11 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                           ),
                         ],
                       ),
+                    ),
+                    IconButton(
+                      tooltip: context.tr('Sohbeti Temizle'),
+                      onPressed: _sending ? null : _clearChat,
+                      icon: const Icon(Icons.delete_sweep_rounded, size: 21),
                     ),
                     if (widget.onConfigureApiKey != null)
                       IconButton(
@@ -270,7 +323,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                         onSubmitted: _send,
                         decoration: InputDecoration(
                           hintText: context.tr(
-                            'Efor, sıra, performans veya kural sor...',
+                            'Haftalık plan, kişi analizi, efor veya kural sor...',
                           ),
                           isDense: true,
                         ),
@@ -308,7 +361,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(13),
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.82,
+          maxWidth: MediaQuery.of(context).size.width * 0.84,
         ),
         decoration: BoxDecoration(
           color: isUser ? AppColors.primary : AppColors.muted(context),
@@ -379,15 +432,52 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                 height: 1.35,
               ),
             ),
+            if (!isUser &&
+                msg.suggestedAction == ChatbotSuggestedAction.balanceTurns &&
+                widget.onBalanceTurns != null) ...[
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                onPressed: _applyBalanceTurns,
+                icon: const Icon(Icons.auto_fix_high_rounded, size: 17),
+                label: Text(context.tr('Sıraları Adil Dengele')),
+              ),
+            ],
             if (!isUser && msg.sourceLabel.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(
-                msg.sourceLabel,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.inkMuted(context),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Expanded(
+                    child: Text(
+                      msg.sourceLabel,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkMuted(context),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: msg.text));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(context.tr('Yanıt kopyalandı')),
+                          duration: const Duration(seconds: 1),
+                        ),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.copy_rounded,
+                        size: 14,
+                        color: AppColors.inkMuted(context),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],

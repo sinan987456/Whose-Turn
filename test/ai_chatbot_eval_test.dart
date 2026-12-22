@@ -200,9 +200,34 @@ void main() {
         expectedTool: 'search_knowledge_and_history',
         mustContain: ['API', 'Mimari'],
       ),
+      (
+        question: "Emre'nin performans analizi nasıl?",
+        expectedTool: 'get_member_profile_report',
+        mustContain: ['Emre', '12', '4.9', 'Tertemiz'],
+      ),
+      (
+        question: 'Bu haftanın adil görev planını çıkar',
+        expectedTool: 'plan_weekly_schedule',
+        mustContain: ['Fırın temizliği', 'Zeynep'],
+      ),
+      (
+        question: 'Aktif görev kuyruğunda dengesizlik var mı?',
+        expectedTool: 'analyze_task_queue',
+        mustContain: ['2 görev', 'Fırın temizliği'],
+      ),
+      (
+        question: 'Firestore güvenlik kuralları verilerimi nasıl koruyor?',
+        expectedTool: 'search_knowledge_and_history',
+        mustContain: ['personal_workspace', 'grup'],
+      ),
+      (
+        question: 'Kullanıcı ID ile ekibe kişi nasıl eklenir?',
+        expectedTool: 'search_knowledge_and_history',
+        mustContain: ['WT-XXXXXX'],
+      ),
     ];
 
-    expect(evalCases.length, 20);
+    expect(evalCases.length, 25);
     var passed = 0;
 
     for (final c in evalCases) {
@@ -227,7 +252,20 @@ void main() {
       }
     }
 
-    expect(passed, 20);
+    expect(passed, 25);
+
+    // Multi-turn follow-up test ("Peki ikinci sırada kim var?")
+    final followUp = await service.ask(
+      question: 'Peki ikinci sırada kim var?',
+      contextData: ctx,
+      conversationHistory: const [
+        ChatTurn(isUser: true, text: 'Fırın temizliği sıradaki kime düşmeli?'),
+        ChatTurn(isUser: false, text: 'En adil aday: Zeynep'),
+      ],
+      now: now,
+    );
+    expect(followUp.usedTools, contains('suggest_next_assignee'));
+    expect(followUp.text, contains('Sinan'));
   });
 
   test('AiChatbotService executes Gemini functionCall loop with KVKK anonymization', () async {

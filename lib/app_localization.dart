@@ -183,6 +183,11 @@ const _englishTranslations = <String, String>{
       'AI Recommended Projects · Ranked by team rating and skill match',
   'Efor, sıra, performans veya kural sor...':
       'Ask about effort, turns, performance, or rules...',
+  'Haftalık plan, kişi analizi, efor veya kural sor...':
+      'Ask for weekly plan, member report, effort, or rules...',
+  'Sohbeti Temizle': 'Clear chat',
+  'Sıraları Adil Dengele': 'Balance turns fairly',
+  'Yanıt kopyalandı': 'Reply copied',
   'Tema': 'Theme',
   'Açık tema': 'Light theme',
   'Koyu tema': 'Dark theme',

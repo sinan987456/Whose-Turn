@@ -77,18 +77,29 @@ class ChatbotContextData {
   final List<ChatbotHistorySnapshot> history;
 }
 
+class ChatTurn {
+  const ChatTurn({required this.isUser, required this.text});
+
+  final bool isUser;
+  final String text;
+}
+
+enum ChatbotSuggestedAction { none, balanceTurns }
+
 class ChatbotReply {
   const ChatbotReply({
     required this.text,
     required this.usedTools,
     required this.retrievedSources,
     required this.sourceLabel,
+    this.suggestedAction = ChatbotSuggestedAction.none,
   });
 
   final String text;
   final List<String> usedTools;
   final List<String> retrievedSources;
   final String sourceLabel;
+  final ChatbotSuggestedAction suggestedAction;
 }
 
 class _KnowledgeEntry {
@@ -105,8 +116,9 @@ class _KnowledgeEntry {
   final String content;
 }
 
-/// Track B Generative AI service combining Gemini Function Calling (Tool-Calling)
-/// with an in-app Mini-RAG knowledge & history retriever and KVKK anonymization.
+/// Track B Generative AI service combining Gemini Function Calling (8 Tools),
+/// multi-turn conversation memory, an in-app Mini-RAG knowledge & history
+/// retriever, and KVKK member-name anonymization.
 class AiChatbotService {
   AiChatbotService({http.Client? httpClient})
       : _httpClient = httpClient ?? http.Client();
@@ -170,6 +182,34 @@ class AiChatbotService {
       content:
           'Sıradaki kişi seçilirken önce o zaman diliminde müsait olan üyeler filtrelenir, ardından toplam efor yükü en düşük olan ekip arkadaşına öncelik verilir.',
     ),
+    _KnowledgeEntry(
+      id: 'policy_user_id',
+      title: 'Kullanıcı ID (WT-XXXXXX) ve Grup Davetleri',
+      keywords: ['id', 'wt-', 'davet', 'ekle', 'kod', 'katıl', 'kullanıcı'],
+      content:
+          'Her hesabın Profil ve Ayarlar ekranında kendine özel WT-XXXXXX formatında bir Kullanıcı ID\'si vardır. Ekibe yeni kişi eklemek için o kişinin ID\'si aratılır veya 6 haneli grup davet kodu paylaşılır.',
+    ),
+    _KnowledgeEntry(
+      id: 'policy_proof_7days',
+      title: '7 Günlük Fotoğraf Kanıtı Saklama Kuralı',
+      keywords: ['fotoğraf', 'kanıt', 'photo', 'proof', '7 gün', 'silinir', 'depolama'],
+      content:
+          'Görev tamamlarken yüklenen kanıt fotoğrafları gizlilik ve depolama optimizasyonu için 7 gün sonra otomatik temizlenir.',
+    ),
+    _KnowledgeEntry(
+      id: 'policy_security',
+      title: 'Firestore Owner-Based Güvenlik Kuralları',
+      keywords: ['güvenlik', 'rules', 'firestore', 'yetki', 'erişim', 'sahip', 'owner'],
+      content:
+          'Kişisel çalışma alanı (personal_workspace) yalnızca belge sahibine açıktır. Özel grupların görevleri, üyeleri ve geçmişi yalnızca grup üyeleri tarafından görüntülenebilir; grup silme yetkisi yalnızca grup sahibindedir.',
+    ),
+    _KnowledgeEntry(
+      id: 'guide_conflict',
+      title: 'Anlaşmazlık Çözme ve Adil Görev Paylaşımı İpuçları',
+      keywords: ['kavga', 'tartışma', 'adil değil', 'haksız', 'çözüm', 'ipucu', 'denge'],
+      content:
+          'Ev veya proje ekibinde anlaşmazlıkları önlemek için zor görevleri (4-5 efor) tek kişiye yığmak yerine haftalık planda efor yüküne göre dağıtın, tamamlarken hızlı etiket ve kısa not bırakın.',
+    ),
   ];
 
   static final List<Map<String, dynamic>> _geminiToolDeclarations = [
@@ -203,7 +243,7 @@ class AiChatbotService {
     {
       'name': 'search_knowledge_and_history',
       'description':
-          'RAG retrieval over the task difficulty guide, KVKK/fairness rules, and team completion history.',
+          'RAG retrieval over the task difficulty guide, KVKK/security/fairness rules, and team completion history.',
       'parameters': {
         'type': 'OBJECT',
         'properties': {
@@ -230,11 +270,39 @@ class AiChatbotService {
         'required': ['needed_skills'],
       },
     },
+    {
+      'name': 'get_member_profile_report',
+      'description':
+          'Returns a detailed performance, effort share, rating average, top feedback tags, and recent task breakdown for a specific team member.',
+      'parameters': {
+        'type': 'OBJECT',
+        'properties': {
+          'member_name': {
+            'type': 'STRING',
+            'description': 'Name or alias of the team member to analyze.',
+          },
+        },
+        'required': ['member_name'],
+      },
+    },
+    {
+      'name': 'plan_weekly_schedule',
+      'description':
+          'Creates a balanced weekly task assignment plan by distributing all active tasks (hardest first) to members with the lowest cumulative effort load.',
+      'parameters': {'type': 'OBJECT', 'properties': <String, dynamic>{}},
+    },
+    {
+      'name': 'analyze_task_queue',
+      'description':
+          'Inspects the active task queue to find the hardest pending tasks, overloaded members in the queue, and whether turn rebalancing is needed.',
+      'parameters': {'type': 'OBJECT', 'properties': <String, dynamic>{}},
+    },
   ];
 
   Future<ChatbotReply> ask({
     required String question,
     required ChatbotContextData contextData,
+    List<ChatTurn> conversationHistory = const <ChatTurn>[],
     String apiKey = '',
     DateTime? now,
   }) async {
@@ -256,6 +324,7 @@ class AiChatbotService {
         return await _askWithGeminiToolCalling(
           question: cleanQuestion,
           contextData: contextData,
+          conversationHistory: conversationHistory,
           apiKey: trimmedKey,
           now: referenceNow,
         );
@@ -267,11 +336,12 @@ class AiChatbotService {
     return _askDeterministic(
       question: cleanQuestion,
       contextData: contextData,
+      conversationHistory: conversationHistory,
       now: referenceNow,
     );
   }
 
-  /// Executes a named tool against anonymized or real workspace data.
+  /// Executes any of the 8 named tools against anonymized or real workspace data.
   Map<String, dynamic> executeTool(
     String toolName,
     Map<String, dynamic> args,
@@ -286,11 +356,11 @@ class AiChatbotService {
       case 'get_workload_summary':
         final totalEffort = data.members.fold<int>(
           0,
-          (sum, m) => sum + m.totalEffort,
+          (acc, m) => acc + m.totalEffort,
         );
         final totalTasks = data.members.fold<int>(
           0,
-          (sum, m) => sum + m.completedTasks,
+          (acc, m) => acc + m.completedTasks,
         );
         final memberCount = data.members.isEmpty ? 1 : data.members.length;
         final expectedShare = 100.0 / memberCount;
@@ -343,6 +413,7 @@ class AiChatbotService {
             'suggestedEffort': effort,
             'difficultyLabel': difficulty,
             'recommendedMember': null,
+            'runnerUpMember': null,
             'reason': 'Ekipte kayıtlı üye bulunmuyor.',
           };
         }
@@ -359,6 +430,7 @@ class AiChatbotService {
           });
 
         final best = sorted.first;
+        final runnerUp = sorted.length > 1 ? sorted[1] : null;
         return {
           'taskTitle': rawTitle.isEmpty ? 'Yeni görev' : rawTitle,
           'suggestedEffort': effort,
@@ -366,6 +438,8 @@ class AiChatbotService {
           'recommendedMember': mask(best.name),
           'recommendedMemberEffort': best.totalEffort,
           'recommendedMemberRating': best.performanceAverage,
+          'runnerUpMember': runnerUp != null ? mask(runnerUp.name) : null,
+          'runnerUpEffort': runnerUp?.totalEffort,
           'reason':
               '${mask(best.name)} en düşük toplam efor yüküne (${best.totalEffort} efor) sahip.',
         };
@@ -447,6 +521,133 @@ class AiChatbotService {
               .toList(),
         };
 
+      case 'get_member_profile_report':
+        final targetQuery =
+            ((args['member_name'] as String?) ?? '').trim().toLowerCase();
+        ChatbotMemberSnapshot? found;
+        for (final m in data.members) {
+          final realLower = m.name.toLowerCase();
+          final aliasLower = mask(m.name).toLowerCase();
+          if (realLower == targetQuery ||
+              aliasLower == targetQuery ||
+              targetQuery.contains(realLower) ||
+              realLower.contains(targetQuery)) {
+            found = m;
+            break;
+          }
+        }
+        if (found == null) {
+          return {'found': false, 'member': targetQuery};
+        }
+        final totalEffort = data.members.fold<int>(
+          0,
+          (acc, m) => acc + m.totalEffort,
+        );
+        final expectedShare =
+            data.members.isEmpty ? 100.0 : 100.0 / data.members.length;
+        final share = totalEffort == 0
+            ? expectedShare
+            : (found.totalEffort / totalEffort) * 100.0;
+        final memberHistory = data.history
+            .where((h) => h.memberName == found!.name)
+            .toList();
+        final tagCounts = <String, int>{};
+        for (final h in memberHistory) {
+          for (final tag in h.tags) {
+            tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
+          }
+        }
+        final topTags = tagCounts.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
+        final pendingTasks = data.tasks
+            .where((t) => t.currentAssignee == found!.name)
+            .map((t) => t.title)
+            .toList();
+
+        return {
+          'found': true,
+          'member': mask(found.name),
+          'role': found.role,
+          'skills': found.skills,
+          'completedTasks': found.completedTasks,
+          'totalEffort': found.totalEffort,
+          'effortSharePercent': double.parse(share.toStringAsFixed(1)),
+          'expectedSharePercent': double.parse(expectedShare.toStringAsFixed(1)),
+          'performanceAverage': found.performanceAverage,
+          'performanceRatingCount': found.performanceRatingCount,
+          'topTags': topTags.take(3).map((e) => e.key).toList(),
+          'pendingTasks': pendingTasks,
+        };
+
+      case 'plan_weekly_schedule':
+        if (data.members.isEmpty || data.tasks.isEmpty) {
+          return {
+            'assignments': const <Map<String, dynamic>>[],
+            'projectedLoads': const <String, int>{},
+          };
+        }
+        final projected = <String, int>{
+          for (final m in data.members) m.name: m.totalEffort,
+        };
+        final sortedTasks = [...data.tasks]
+          ..sort((a, b) => b.effortPoints.compareTo(a.effortPoints));
+        final assignments = <Map<String, dynamic>>[];
+
+        for (final task in sortedTasks) {
+          final best = data.members.reduce(
+            (a, b) => (projected[a.name] ?? 0) <= (projected[b.name] ?? 0)
+                ? a
+                : b,
+          );
+          projected[best.name] = (projected[best.name] ?? 0) + task.effortPoints;
+          assignments.add({
+            'task': task.title,
+            'effort': task.effortPoints,
+            'difficulty': effortDifficultyLabel(task.effortPoints),
+            'recommendedAssignee': mask(best.name),
+            'currentAssignee': mask(task.currentAssignee),
+          });
+        }
+        return {
+          'assignments': assignments,
+          'projectedLoads': {
+            for (final entry in projected.entries) mask(entry.key): entry.value,
+          },
+        };
+
+      case 'analyze_task_queue':
+        final hardTasks = data.tasks
+            .where((t) => t.effortPoints >= 4)
+            .map(
+              (t) => {
+                'title': t.title,
+                'effort': t.effortPoints,
+                'assignee': mask(t.currentAssignee),
+              },
+            )
+            .toList();
+        final pendingEffortByMember = <String, int>{
+          for (final m in data.members) mask(m.name): 0,
+        };
+        for (final t in data.tasks) {
+          final key = mask(t.currentAssignee);
+          pendingEffortByMember[key] =
+              (pendingEffortByMember[key] ?? 0) + t.effortPoints;
+        }
+        final loads = pendingEffortByMember.values.toList();
+        final maxPending = loads.isEmpty ? 0 : loads.reduce(max);
+        final minPending = loads.isEmpty ? 0 : loads.reduce(min);
+        final needsRebalance =
+            data.members.length > 1 && (maxPending - minPending) >= 3;
+
+        return {
+          'activeTaskCount': data.tasks.length,
+          'hardTaskCount': hardTasks.length,
+          'hardTasks': hardTasks,
+          'pendingEffortByMember': pendingEffortByMember,
+          'needsRebalance': needsRebalance,
+        };
+
       case 'search_knowledge_and_history':
       default:
         final query = ((args['query'] as String?) ?? '').toLowerCase().trim();
@@ -510,6 +711,7 @@ class AiChatbotService {
   Future<ChatbotReply> _askWithGeminiToolCalling({
     required String question,
     required ChatbotContextData contextData,
+    required List<ChatTurn> conversationHistory,
     required String apiKey,
     required DateTime now,
   }) async {
@@ -522,14 +724,17 @@ class AiChatbotService {
       aliasToName[alias] = real;
     }
 
-    var maskedQuestion = question;
-    for (final entry in nameToAlias.entries) {
-      if (entry.key.isNotEmpty) {
-        maskedQuestion = maskedQuestion.replaceAll(
-          RegExp(RegExp.escape(entry.key), caseSensitive: false),
-          entry.value,
-        );
+    String maskText(String input) {
+      var out = input;
+      for (final entry in nameToAlias.entries) {
+        if (entry.key.isNotEmpty) {
+          out = out.replaceAll(
+            RegExp(RegExp.escape(entry.key), caseSensitive: false),
+            entry.value,
+          );
+        }
       }
+      return out;
     }
 
     final uri = Uri.parse(
@@ -540,24 +745,35 @@ class AiChatbotService {
       'parts': [
         {
           'text':
-              'You are the Whose Turn AI Fairness Assistant. Always use the provided tools to inspect real group workload, assignee suggestions, bias checks, or RAG policy/history before answering. Never invent numbers. Reply concisely in Turkish (or English if the user asks in English).',
+              'You are the Whose Turn AI Fairness Assistant. Always use the provided tools to inspect real group workload, member profiles, weekly schedules, task queues, assignee suggestions, bias checks, or RAG policy/history before answering. Never invent numbers. Reply concisely and constructively in Turkish (or English if the user asks in English).',
         },
       ],
     };
 
-    final contents = <Map<String, dynamic>>[
-      {
-        'role': 'user',
+    final contents = <Map<String, dynamic>>[];
+    final recentHistory = conversationHistory.length > 6
+        ? conversationHistory.sublist(conversationHistory.length - 6)
+        : conversationHistory;
+    for (final turn in recentHistory) {
+      contents.add({
+        'role': turn.isUser ? 'user' : 'model',
         'parts': [
-          {'text': maskedQuestion},
+          {'text': maskText(turn.text)},
         ],
-      },
-    ];
+      });
+    }
+    contents.add({
+      'role': 'user',
+      'parts': [
+        {'text': maskText(question)},
+      ],
+    });
 
     final usedTools = <String>[];
     final retrievedSources = <String>[];
+    var suggestedAction = ChatbotSuggestedAction.none;
 
-    for (var round = 0; round < 2; round++) {
+    for (var round = 0; round < 3; round++) {
       final response = await _httpClient
           .post(
             uri,
@@ -612,6 +828,7 @@ class AiChatbotService {
           usedTools: usedTools,
           retrievedSources: retrievedSources,
           sourceLabel: 'Gemini Tool-Calling',
+          suggestedAction: suggestedAction,
         );
       }
 
@@ -630,6 +847,11 @@ class AiChatbotService {
           now: now,
           nameToAlias: nameToAlias,
         );
+        if (name == 'plan_weekly_schedule' ||
+            (name == 'analyze_task_queue' &&
+                toolResult['needsRebalance'] == true)) {
+          suggestedAction = ChatbotSuggestedAction.balanceTurns;
+        }
         if (name == 'search_knowledge_and_history') {
           final docs = toolResult['documents'] as List<dynamic>? ?? const [];
           for (final d in docs.whereType<Map<String, dynamic>>()) {
@@ -653,13 +875,174 @@ class AiChatbotService {
   ChatbotReply _askDeterministic({
     required String question,
     required ChatbotContextData contextData,
+    required List<ChatTurn> conversationHistory,
     required DateTime now,
   }) {
     final q = question.toLowerCase();
     final usedTools = <String>[];
     final sources = <String>[];
 
-    // 1. Bias / spam / 24h check
+    // 0. Follow-up question ("ikinci sırada kim", "diğer aday kim")
+    if (_matchesAny(q, const ['ikinci sıra', 'ikinci aday', 'diğer aday', 'peki ikinci']) &&
+        conversationHistory.isNotEmpty) {
+      usedTools.add('suggest_next_assignee');
+      final res = executeTool(
+        'suggest_next_assignee',
+        {'task_title': conversationHistory.last.text},
+        contextData,
+        now: now,
+      );
+      final runnerUp = res['runnerUpMember'] as String?;
+      final runnerUpEffort = res['runnerUpEffort'] as int? ?? 0;
+      return ChatbotReply(
+        text: runnerUp != null
+            ? 'İkinci en uygun aday: $runnerUp ($runnerUpEffort toplam efor ile sıradaki en dengeli kişi).'
+            : 'Ekipte karşılaştırılabilecek ikinci bir üye bulunmuyor.',
+        usedTools: usedTools,
+        retrievedSources: sources,
+        sourceLabel: 'Yerel Tool-Calling + RAG',
+      );
+    }
+
+    // 1. Weekly fair schedule planner
+    if (_matchesAny(q, const [
+      'haftalık plan',
+      'görev plan',
+      'planını',
+      'plan çıkar',
+      'plan yap',
+      'planla',
+      'görev dağıt',
+      'dağıtım yap',
+      'weekly plan',
+      'schedule',
+    ])) {
+      usedTools.add('plan_weekly_schedule');
+      final res = executeTool(
+        'plan_weekly_schedule',
+        const {},
+        contextData,
+        now: now,
+      );
+      final assignments = (res['assignments'] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      if (assignments.isEmpty) {
+        return ChatbotReply(
+          text:
+              'Plan oluşturmak için aktif görev ve en az bir ekip üyesi gerekiyor.',
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Tool-Calling + RAG',
+        );
+      }
+      final lines = assignments
+          .map(
+            (a) =>
+                '• ${a['task']} (${a['effort']} efor · ${a['difficulty']}) → ${a['recommendedAssignee']}',
+          )
+          .join('\n');
+      return ChatbotReply(
+        text:
+            'Zor görevlerden başlayarak en düşük efor yüküne göre haftalık adil plan:\n$lines\n\nAşağıdaki butonla bu dengeli sırayı hemen uygulayabilirsin.',
+        usedTools: usedTools,
+        retrievedSources: sources,
+        sourceLabel: 'Yerel Tool-Calling + RAG',
+        suggestedAction: ChatbotSuggestedAction.balanceTurns,
+      );
+    }
+
+    // 2. Active task queue analysis
+    if (_matchesAny(q, const [
+      'kuyruk',
+      'aktif görev',
+      'en zor görev',
+      'en zor aktif',
+      'dengesizlik',
+      'dengele',
+      'task queue',
+    ])) {
+      usedTools.add('analyze_task_queue');
+      final res = executeTool(
+        'analyze_task_queue',
+        const {},
+        contextData,
+        now: now,
+      );
+      final count = res['activeTaskCount'] as int;
+      final hardTasks = (res['hardTasks'] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      final needsRebalance = res['needsRebalance'] == true;
+      final buf = StringBuffer()
+        ..writeln('Aktif görev kuyruğunda $count görev var (${hardTasks.length} tanesi 4-5 efor zorluğunda).');
+      if (hardTasks.isNotEmpty) {
+        buf.writeln(
+          'En zor görevler: ${hardTasks.map((t) => '${t['title']} (${t['effort']} efor, ${t['assignee']})').join(', ')}.',
+        );
+      }
+      buf.write(
+        needsRebalance
+            ? 'Kuyrukta efor dengesizliği tespit edildi — "Sıraları Adil Dengele" ile hemen eşitleyebilirsin.'
+            : 'Aktif görev kuyruğu şu an dengeli görünüyor.',
+      );
+      return ChatbotReply(
+        text: buf.toString().trim(),
+        usedTools: usedTools,
+        retrievedSources: sources,
+        sourceLabel: 'Yerel Tool-Calling + RAG',
+        suggestedAction: needsRebalance
+            ? ChatbotSuggestedAction.balanceTurns
+            : ChatbotSuggestedAction.none,
+      );
+    }
+
+    // 3. Specific member profile analysis ("Emre'nin performansı nasıl?", "Sinan neler yaptı?")
+    final mentionedMember = _findMentionedMember(q, contextData.members);
+    if (mentionedMember != null &&
+        _matchesAny(q, const [
+          'analiz',
+          'rapor',
+          'nasıl',
+          'neler yaptı',
+          'durumu',
+          'profili',
+          'karnesi',
+          'özeti',
+        ])) {
+      usedTools.add('get_member_profile_report');
+      final res = executeTool(
+        'get_member_profile_report',
+        {'member_name': mentionedMember.name},
+        contextData,
+        now: now,
+      );
+      final rating = res['performanceAverage'];
+      final ratingCount = res['performanceRatingCount'] as int? ?? 0;
+      final topTags = (res['topTags'] as List<dynamic>).cast<String>();
+      final pending = (res['pendingTasks'] as List<dynamic>).cast<String>();
+      final share = res['effortSharePercent'];
+      final expected = res['expectedSharePercent'];
+      final ratingText = rating != null
+          ? '${(rating as num).toStringAsFixed(1)}★ ($ratingCount oy)'
+          : 'Henüz puanlanmamış';
+      final tagsText = topTags.isNotEmpty ? '\nÖne çıkan etiketler: ${topTags.join(', ')}' : '';
+      final pendingText = pending.isNotEmpty
+          ? '\nSıradaki görevleri: ${pending.join(', ')}'
+          : '\nŞu an sırada bekleyen görevi yok.';
+
+      return ChatbotReply(
+        text:
+            '${res['member']} (${res['role']}) Performans Raporu:\n'
+            '• Tamamlanan: ${res['completedTasks']} görev · ${res['totalEffort']} efor (Pay: %$share / Hedef: %$expected)\n'
+            '• Performans Puanı: $ratingText$tagsText$pendingText',
+        usedTools: usedTools,
+        retrievedSources: sources,
+        sourceLabel: 'Yerel Tool-Calling + RAG',
+      );
+    }
+
+    // 4. Bias / spam / 24h check
     if (_matchesAny(q, const [
       'spam',
       'yanlı',
@@ -672,7 +1055,12 @@ class AiChatbotService {
       'puanlanmayan',
     ])) {
       usedTools.add('check_rating_bias');
-      final res = executeTool('check_rating_bias', const {}, contextData, now: now);
+      final res = executeTool(
+        'check_rating_bias',
+        const {},
+        contextData,
+        now: now,
+      );
       final flagged = res['flaggedRaters'] as List<dynamic>;
       final stale = res['staleUnreviewed24hCount'] as int;
 
@@ -721,7 +1109,7 @@ class AiChatbotService {
       );
     }
 
-    // 1.5. Project / teammate recommendation based on performance + skills
+    // 5. Project / teammate recommendation based on performance + skills
     if (_matchesAny(q, const [
       'proje için',
       'projesi için',
@@ -769,8 +1157,16 @@ class AiChatbotService {
       );
     }
 
-    // 2. Suggest assignee / difficulty classification
-    if (!_matchesAny(q, const ['en az', 'en çok', 'en yüksek', 'denge', 'performans', 'rehber', 'ölçek']) &&
+    // 6. Suggest assignee / difficulty classification
+    if (!_matchesAny(q, const [
+          'en az',
+          'en çok',
+          'en yüksek',
+          'denge',
+          'performans',
+          'rehber',
+          'ölçek',
+        ]) &&
         _matchesAny(q, const [
           'kime',
           'sıradaki',
@@ -809,7 +1205,7 @@ class AiChatbotService {
       );
     }
 
-    // 3. Performance rating / workload / balance
+    // 7. Performance rating / workload / balance
     if (!_matchesAny(q, const ['ölçe', 'rehber', 'nasıl belirlenir', 'kural']) &&
         _matchesAny(q, const [
           'en çok',
@@ -900,10 +1296,13 @@ class AiChatbotService {
         usedTools: usedTools,
         retrievedSources: sources,
         sourceLabel: 'Yerel Tool-Calling + RAG',
+        suggestedAction: balance < 80
+            ? ChatbotSuggestedAction.balanceTurns
+            : ChatbotSuggestedAction.none,
       );
     }
 
-    // 4. Default RAG search over policies + task guide + history
+    // 8. Default RAG search over 12 policies/guides + history
     usedTools.add('search_knowledge_and_history');
     final ragRes = executeTool(
       'search_knowledge_and_history',
@@ -948,7 +1347,7 @@ class AiChatbotService {
       buf.write(
         '${contextData.workspaceName} alanında ${wl['activeTaskCount']} aktif görev, '
         '${wl['totalCompletedTasks']} tamamlanan iş ve %${wl['groupBalanceScore']} adalet dengesi var. '
-        'Efor dağılımı, sıradaki görev önerisi, performans puanları veya KVKK kuralları hakkında soru sorabilirsin.',
+        'Haftalık plan, kuyruk analizi, kişi raporu, performans puanları veya KVKK kuralları hakkında soru sorabilirsin.',
       );
     }
 
@@ -958,6 +1357,19 @@ class AiChatbotService {
       retrievedSources: sources,
       sourceLabel: 'Yerel Tool-Calling + RAG',
     );
+  }
+
+  static ChatbotMemberSnapshot? _findMentionedMember(
+    String lowerQuestion,
+    List<ChatbotMemberSnapshot> members,
+  ) {
+    for (final m in members) {
+      final nameLower = m.name.trim().toLowerCase();
+      if (nameLower.length >= 2 && lowerQuestion.contains(nameLower)) {
+        return m;
+      }
+    }
+    return null;
   }
 
   static bool _matchesAny(String text, List<String> keywords) {

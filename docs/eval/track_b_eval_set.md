@@ -1,10 +1,10 @@
 # Track B Draft Evaluation Set (Whose Turn AI Assistant)
 
 - **Team:** T01 (Whose Turn / Sıra Kimde?)
-- **Track:** Track B — Generative AI (Gemini Tool-Calling + In-App Mini-RAG)
+- **Track:** Track B — Generative AI (Gemini Tool-Calling with 8 Tools + Multi-Turn Memory + 12-Document Mini-RAG)
 - **Automated Test Suite:** `test/ai_chatbot_eval_test.dart`
-- **Dataset Size:** 20 evaluation questions covering workload fairness, difficulty classification, next-assignee recommendation, teammate/project matching, bias/spam detection, 24h fallback rule, and KVKK privacy.
-- **Current Pass Rate (Deterministic Tool-Calling + RAG Engine):** **20 / 20 (100%)** (verified by `flutter test test/ai_chatbot_eval_test.dart`).
+- **Dataset Size:** 25 evaluation questions covering workload fairness, difficulty classification, next-assignee recommendation, teammate/project matching, member profile reports, weekly fair schedule planning, active task queue analysis, bias/spam detection, 24h fallback rule, security rules, and KVKK privacy.
+- **Current Pass Rate (Deterministic Tool-Calling + RAG Engine):** **25 / 25 (100%)** (verified by `flutter test test/ai_chatbot_eval_test.dart`).
 
 ## Evaluation Questions & Expected Outcomes
 
@@ -30,8 +30,13 @@
 | 18 | 1-5 efor ölçeği nasıl belirlenir? | `search_knowledge_and_history` | Explains 1 (easy) to 5 (hard) difficulty weighting |
 | 19 | Ev görevleri zorluk rehberi nedir? | `search_knowledge_and_history` | Retrieves kitchen/home chores effort guide |
 | 20 | Proje ve yazılım görevleri zorluk rehberi nedir? | `search_knowledge_and_history` | Retrieves software/project effort guide |
+| 21 | Emre'nin performans analizi nasıl? | `get_member_profile_report` | Reports `Emre`'s effort (`12`), rating (`4.9★`), and tags (`Tertemiz`) |
+| 22 | Bu haftanın adil görev planını çıkar | `plan_weekly_schedule` | Distributes active tasks fairly and offers `balanceTurns` action |
+| 23 | Aktif görev kuyruğunda dengesizlik var mı? | `analyze_task_queue` | Counts active/hard tasks (`2` active, `2` hard) |
+| 24 | Firestore güvenlik kuralları verilerimi nasıl koruyor? | `search_knowledge_and_history` | Retrieves `personal_workspace` owner-only & member-scoped group rules |
+| 25 | Kullanıcı ID ile ekibe kişi nasıl eklenir? | `search_knowledge_and_history` | Explains `WT-XXXXXX` User ID lookup & 6-digit invite codes |
 
 ## Planned Improvements for P3
 1. **Semantic Embeddings & Hybrid Retrieval:** Replace keyword-scoring Mini-RAG with embedding-based retrieval so paraphrased Turkish/English queries match even without shared keywords.
-2. **Live Gemini Multi-Turn Evaluation:** Run the 20-question eval set (expanded to 40+ questions) against live `gemini-2.5-flash` tool-calling and log latency, tool-selection accuracy, and hallucination rate.
+2. **Live Gemini Multi-Turn Evaluation:** Run the 25-question eval set (expanded to 40+ questions) against live `gemini-2.5-flash` tool-calling and log latency, tool-selection accuracy, and hallucination rate.
 3. **User Agreement Survey (>85% Target):** Add an in-app thumbs-up/down ("Bu öneri adil mi?") feedback collector to measure real student agreement against the P0 `>85%` target.

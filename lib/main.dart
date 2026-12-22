@@ -570,7 +570,11 @@ class _HomePageState extends State<HomePage> {
           )
           .toList(),
     );
-    showAiChatbotSheet(context, contextData: contextData);
+    showAiChatbotSheet(
+      context,
+      contextData: contextData,
+      onBalanceTurns: _ctrl.balanceTaskTurns,
+    );
   }
 
   void _showDemoTasksSheet({
