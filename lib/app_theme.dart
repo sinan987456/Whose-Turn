@@ -1,13 +1,42 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const String _themeModePreferenceKey = 'app_theme_mode';
 
 final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier<ThemeMode>(
   ThemeMode.light,
 );
 
+Future<void> loadSavedAppThemeMode() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_themeModePreferenceKey);
+    if (saved == 'dark') {
+      appThemeMode.value = ThemeMode.dark;
+    } else if (saved == 'light') {
+      appThemeMode.value = ThemeMode.light;
+    }
+  } catch (_) {}
+}
+
+Future<void> setAppThemeMode(ThemeMode mode) async {
+  appThemeMode.value = mode;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _themeModePreferenceKey,
+      mode == ThemeMode.dark ? 'dark' : 'light',
+    );
+  } catch (_) {}
+}
+
 void toggleAppThemeMode() {
-  appThemeMode.value = appThemeMode.value == ThemeMode.dark
+  final next = appThemeMode.value == ThemeMode.dark
       ? ThemeMode.light
       : ThemeMode.dark;
+  unawaited(setAppThemeMode(next));
 }
 
 bool isDarkMode(BuildContext context) =>

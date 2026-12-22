@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sira_kimde/app_theme.dart';
 import 'package:sira_kimde/authentication.dart';
 import 'package:sira_kimde/group_service.dart';
@@ -469,5 +470,18 @@ void main() {
     controller.balanceTaskTurns();
     // Pending tasks should prioritize a teammate with lower cumulative effort than Emre.
     expect(ovenTask.currentMember, isNot('Emre'));
+  });
+
+  test('setAppThemeMode and loadSavedAppThemeMode persist theme choice', () async {
+    SharedPreferences.setMockInitialValues({});
+    appThemeMode.value = ThemeMode.light;
+    addTearDown(() => appThemeMode.value = ThemeMode.light);
+
+    await setAppThemeMode(ThemeMode.dark);
+    expect(appThemeMode.value, ThemeMode.dark);
+
+    appThemeMode.value = ThemeMode.light;
+    await loadSavedAppThemeMode();
+    expect(appThemeMode.value, ThemeMode.dark);
   });
 }
