@@ -129,7 +129,7 @@ class AiChatbotService {
     _KnowledgeEntry(
       id: 'policy_kvkk',
       title: 'KVKK & Anonimleştirme Politikası',
-      keywords: ['kvkk', 'gizlilik', 'privacy', 'isim', 'email', 'anonim', 'veri'],
+      keywords: ['kvkk', 'gizlilik', 'privacy', 'isim', 'email', 'anonim', 'veri', 'api'],
       content:
           'KVKK uyumu gereği AI API çağrılarında gerçek kullanıcı isimleri ve e-posta adresleri gönderilmez; üyeler Member_1, Member_2 şeklinde anonimleştirilir. Kanıt fotoğrafları 7 gün sonra otomatik temizlenir.',
     ),
@@ -157,16 +157,16 @@ class AiChatbotService {
     _KnowledgeEntry(
       id: 'guide_kitchen',
       title: 'Mutfak & Ev Görevleri Zorluk Rehberi',
-      keywords: ['mutfak', 'fırın', 'buzdolabı', 'bulaşık', 'çöp', 'banyo', 'süpür', 'temizlik'],
+      keywords: ['ev', 'ev görev', 'mutfak', 'fırın', 'buzdolabı', 'bulaşık', 'çöp', 'banyo', 'süpür', 'temizlik'],
       content:
-          'Ortak ev görevleri rehberi: Çöpü çıkar (1 efor), Bulaşıkları yıka / Çamaşır (2 efor), Market alışverişi (3 efor), Fırın / Buzdolabı / Mutfak / Banyo temizliği (4 efor), Derin temizlik (5 efor).',
+          'Ev görevleri efor rehberi: Çöpü çıkar (1), Bulaşık / Çamaşır (2), Market (3), Fırın / Banyo / Mutfak temizliği (4), Derin temizlik (5).',
     ),
     _KnowledgeEntry(
       id: 'guide_project',
       title: 'Proje & Yazılım Görevleri Zorluk Rehberi',
-      keywords: ['proje', 'kod', 'pr', 'rapor', 'tasarım', 'backend', 'veritabanı', 'deploy', 'sunum'],
+      keywords: ['proje', 'yazılım', 'kod', 'pr', 'rapor', 'tasarım', 'backend', 'veritabanı', 'deploy', 'sunum'],
       content:
-          'Ekip proje görevleri rehberi: Toplantı notu (1-2 efor), Test / Sunum hazırlığı (3 efor), API / Tasarım / Rapor / Kodlama (4 efor), Mimari / Veritabanı / Entegrasyon / Deploy (5 efor).',
+          'Proje görevleri efor rehberi: Toplantı notu (1-2), Test / Sunum (3), API / Tasarım / Rapor (4), Mimari / Veritabanı / Deploy (5).',
     ),
     _KnowledgeEntry(
       id: 'policy_rating',
@@ -694,12 +694,14 @@ class AiChatbotService {
 
         return {
           'documents': scoredDocs
+              .where((d) => d.score >= 3)
               .take(2)
               .map(
                 (d) => {
                   'id': d.entry.id,
                   'title': d.entry.title,
                   'content': d.entry.content,
+                  'score': d.score,
                 },
               )
               .toList(),
@@ -745,7 +747,7 @@ class AiChatbotService {
       'parts': [
         {
           'text':
-              'You are the Whose Turn AI Fairness Assistant. Always use the provided tools to inspect real group workload, member profiles, weekly schedules, task queues, assignee suggestions, bias checks, or RAG policy/history before answering. Never invent numbers. Reply concisely and constructively in Turkish (or English if the user asks in English).',
+              'You are the Whose Turn assistant. Answer the user\'s exact question directly, naturally, and briefly (1-3 short sentences, max ~60 words unless the user asks for a schedule or list). Do not use robotic intros, boilerplate, or dump unrelated stats. Use the provided tools when the question involves group workload, members, tasks, schedules, fairness, bias, or app rules; never invent numbers. For casual greetings or general questions, respond naturally and briefly without forcing a tool call. Reply in Turkish (or English if asked in English).',
         },
       ],
     };
@@ -784,7 +786,10 @@ class AiChatbotService {
               'tools': [
                 {'functionDeclarations': _geminiToolDeclarations},
               ],
-              'generationConfig': {'temperature': 0.2},
+              'generationConfig': {
+                'temperature': 0.35,
+                'maxOutputTokens': 260,
+              },
             }),
           )
           .timeout(const Duration(seconds: 20));
@@ -878,11 +883,52 @@ class AiChatbotService {
     required List<ChatTurn> conversationHistory,
     required DateTime now,
   }) {
-    final q = question.toLowerCase();
+    final q = question.toLowerCase().trim();
     final usedTools = <String>[];
     final sources = <String>[];
 
-    // 0. Follow-up question ("ikinci sırada kim", "diğer aday kim")
+    // 0a. Casual greetings, small talk, thanks & help
+    if (_isExactOrShortGreeting(q)) {
+      final isHowAreYou = _matchesAny(q, const ['nasılsın', 'naber', 'ne haber']);
+      return ChatbotReply(
+        text: isHowAreYou
+            ? 'İyiyim, teşekkürler! Görevler, sıra veya ekip dengesiyle ilgili neye bakalım?'
+            : 'Selam! Görev sırası, efor dengesi, kişi puanları veya kurallarla ilgili ne sormak istersin?',
+        usedTools: const <String>[],
+        retrievedSources: const <String>[],
+        sourceLabel: 'Yerel Asistan',
+      );
+    }
+
+    if (_matchesAny(q, const ['teşekkür', 'sağ ol', 'sağol', 'eyvallah', 'thanks', 'thank you']) &&
+        q.length < 40) {
+      return const ChatbotReply(
+        text: 'Rica ederim, başka bir şey olursa yazabilirsin.',
+        usedTools: <String>[],
+        retrievedSources: <String>[],
+        sourceLabel: 'Yerel Asistan',
+      );
+    }
+
+    if (_matchesAny(q, const [
+          'ne yapabilirsin',
+          'neler yapabilirsin',
+          'ne işe yararsın',
+          'nasıl yardım',
+          'yardım et',
+        ]) ||
+        q == 'yardım' ||
+        q == 'help') {
+      return const ChatbotReply(
+        text:
+            'Kimin sırası olduğunu, kimin ne kadar efor harcadığını, haftalık adil planı, görev zorluğunu ve kişi performansını kısa şekilde söyleyebilirim.',
+        usedTools: <String>[],
+        retrievedSources: <String>[],
+        sourceLabel: 'Yerel Asistan',
+      );
+    }
+
+    // 0b. Follow-up question ("ikinci sırada kim", "diğer aday kim")
     if (_matchesAny(q, const ['ikinci sıra', 'ikinci aday', 'diğer aday', 'peki ikinci']) &&
         conversationHistory.isNotEmpty) {
       usedTools.add('suggest_next_assignee');
@@ -896,11 +942,26 @@ class AiChatbotService {
       final runnerUpEffort = res['runnerUpEffort'] as int? ?? 0;
       return ChatbotReply(
         text: runnerUp != null
-            ? 'İkinci en uygun aday: $runnerUp ($runnerUpEffort toplam efor ile sıradaki en dengeli kişi).'
-            : 'Ekipte karşılaştırılabilecek ikinci bir üye bulunmuyor.',
+            ? 'İkinci en uygun aday $runnerUp ($runnerUpEffort efor).'
+            : 'Karşılaştırılabilecek ikinci bir üye yok.',
         usedTools: usedTools,
         retrievedSources: sources,
-        sourceLabel: 'Yerel Tool-Calling + RAG',
+        sourceLabel: 'Yerel Asistan',
+      );
+    }
+
+    // 0c. Direct active task status lookup ("Fırın temizliği şu an kimde?", "API dokümantasyonu kimin?")
+    final mentionedTask = _findMentionedTask(q, contextData.tasks);
+    if (mentionedTask != null &&
+        _matchesAny(q, const ['şu an kimde', 'kimde', 'kimin', 'kime ait', 'durumu']) &&
+        !_matchesAny(q, const ['düşmeli', 'yapmalı', 'öner', 'kaç efor', 'zor mu', 'kolay mı', 'sıradaki'])) {
+      usedTools.add('analyze_task_queue');
+      return ChatbotReply(
+        text:
+            '"${mentionedTask.title}" şu an ${mentionedTask.currentAssignee} üzerinde (${mentionedTask.effortPoints}/5 efor).',
+        usedTools: usedTools,
+        retrievedSources: sources,
+        sourceLabel: 'Yerel Asistan',
       );
     }
 
@@ -929,25 +990,21 @@ class AiChatbotService {
           .toList();
       if (assignments.isEmpty) {
         return ChatbotReply(
-          text:
-              'Plan oluşturmak için aktif görev ve en az bir ekip üyesi gerekiyor.',
+          text: 'Plan çıkarmak için en az bir aktif görev ve üye gerekiyor.',
           usedTools: usedTools,
           retrievedSources: sources,
-          sourceLabel: 'Yerel Tool-Calling + RAG',
+          sourceLabel: 'Yerel Asistan',
         );
       }
       final lines = assignments
-          .map(
-            (a) =>
-                '• ${a['task']} (${a['effort']} efor · ${a['difficulty']}) → ${a['recommendedAssignee']}',
-          )
+          .take(6)
+          .map((a) => '• ${a['task']} (${a['effort']} efor) → ${a['recommendedAssignee']}')
           .join('\n');
       return ChatbotReply(
-        text:
-            'Zor görevlerden başlayarak en düşük efor yüküne göre haftalık adil plan:\n$lines\n\nAşağıdaki butonla bu dengeli sırayı hemen uygulayabilirsin.',
+        text: 'Haftalık adil plan:\n$lines',
         usedTools: usedTools,
         retrievedSources: sources,
-        sourceLabel: 'Yerel Tool-Calling + RAG',
+        sourceLabel: 'Yerel Asistan',
         suggestedAction: ChatbotSuggestedAction.balanceTurns,
       );
     }
@@ -974,30 +1031,24 @@ class AiChatbotService {
           .whereType<Map<String, dynamic>>()
           .toList();
       final needsRebalance = res['needsRebalance'] == true;
-      final buf = StringBuffer()
-        ..writeln('Aktif görev kuyruğunda $count görev var (${hardTasks.length} tanesi 4-5 efor zorluğunda).');
-      if (hardTasks.isNotEmpty) {
-        buf.writeln(
-          'En zor görevler: ${hardTasks.map((t) => '${t['title']} (${t['effort']} efor, ${t['assignee']})').join(', ')}.',
-        );
-      }
-      buf.write(
-        needsRebalance
-            ? 'Kuyrukta efor dengesizliği tespit edildi — "Sıraları Adil Dengele" ile hemen eşitleyebilirsin.'
-            : 'Aktif görev kuyruğu şu an dengeli görünüyor.',
-      );
+      final hardSummary = hardTasks.isEmpty
+          ? ''
+          : ' Zor görevler: ${hardTasks.map((t) => '${t['title']} (${t['assignee']})').join(', ')}.';
+      final balanceNote = needsRebalance
+          ? ' Yük dengesiz, aşağıdan eşitleyebilirsin.'
+          : ' Dağılım dengeli.';
       return ChatbotReply(
-        text: buf.toString().trim(),
+        text: 'Aktif kuyrukta $count görev var.$hardSummary$balanceNote',
         usedTools: usedTools,
         retrievedSources: sources,
-        sourceLabel: 'Yerel Tool-Calling + RAG',
+        sourceLabel: 'Yerel Asistan',
         suggestedAction: needsRebalance
             ? ChatbotSuggestedAction.balanceTurns
             : ChatbotSuggestedAction.none,
       );
     }
 
-    // 3. Specific member profile analysis ("Emre'nin performansı nasıl?", "Sinan neler yaptı?")
+    // 3. Specific member profile question ("Emre'nin performansı nasıl?", "Sinan kaç görev yaptı?")
     final mentionedMember = _findMentionedMember(q, contextData.members);
     if (mentionedMember != null &&
         _matchesAny(q, const [
@@ -1005,10 +1056,16 @@ class AiChatbotService {
           'rapor',
           'nasıl',
           'neler yaptı',
+          'kaç görev',
+          'kaç efor',
+          'puanı',
+          'yıldızı',
           'durumu',
           'profili',
           'karnesi',
           'özeti',
+          'ne var',
+          'sıradaki görev',
         ])) {
       usedTools.add('get_member_profile_report');
       final res = executeTool(
@@ -1021,24 +1078,41 @@ class AiChatbotService {
       final ratingCount = res['performanceRatingCount'] as int? ?? 0;
       final topTags = (res['topTags'] as List<dynamic>).cast<String>();
       final pending = (res['pendingTasks'] as List<dynamic>).cast<String>();
-      final share = res['effortSharePercent'];
-      final expected = res['expectedSharePercent'];
       final ratingText = rating != null
           ? '${(rating as num).toStringAsFixed(1)}★ ($ratingCount oy)'
-          : 'Henüz puanlanmamış';
-      final tagsText = topTags.isNotEmpty ? '\nÖne çıkan etiketler: ${topTags.join(', ')}' : '';
-      final pendingText = pending.isNotEmpty
-          ? '\nSıradaki görevleri: ${pending.join(', ')}'
-          : '\nŞu an sırada bekleyen görevi yok.';
+          : 'henüz puanlanmamış';
 
+      // Answer targeted sub-questions in a single sentence
+      if (_matchesAny(q, const ['puanı', 'yıldızı']) &&
+          !_matchesAny(q, const ['analiz', 'rapor', 'özet'])) {
+        return ChatbotReply(
+          text: '${res['member']} performans puanı: $ratingText.',
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Asistan',
+        );
+      }
+      if (_matchesAny(q, const ['kaç görev', 'kaç efor']) &&
+          !_matchesAny(q, const ['analiz', 'rapor', 'özet'])) {
+        return ChatbotReply(
+          text:
+              '${res['member']} şimdiye kadar ${res['completedTasks']} görev tamamladı (${res['totalEffort']} efor, %${res['effortSharePercent']} pay).',
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Asistan',
+        );
+      }
+
+      final tagsPart = topTags.isNotEmpty ? ' · Etiket: ${topTags.join(', ')}' : '';
+      final pendingPart = pending.isNotEmpty
+          ? '\nSıradaki görevi: ${pending.join(', ')}.'
+          : '';
       return ChatbotReply(
         text:
-            '${res['member']} (${res['role']}) Performans Raporu:\n'
-            '• Tamamlanan: ${res['completedTasks']} görev · ${res['totalEffort']} efor (Pay: %$share / Hedef: %$expected)\n'
-            '• Performans Puanı: $ratingText$tagsText$pendingText',
+            '${res['member']}: ${res['completedTasks']} görev, ${res['totalEffort']} efor (%${res['effortSharePercent']} pay) · Puan: $ratingText$tagsPart.$pendingPart',
         usedTools: usedTools,
         retrievedSources: sources,
-        sourceLabel: 'Yerel Tool-Calling + RAG',
+        sourceLabel: 'Yerel Asistan',
       );
     }
 
@@ -1064,48 +1138,46 @@ class AiChatbotService {
       final flagged = res['flaggedRaters'] as List<dynamic>;
       final stale = res['staleUnreviewed24hCount'] as int;
 
-      final ragRes = executeTool(
-        'search_knowledge_and_history',
-        {'query': question},
-        contextData,
-        now: now,
-      );
-      usedTools.add('search_knowledge_and_history');
-      for (final d in (ragRes['documents'] as List<dynamic>)
-          .whereType<Map<String, dynamic>>()) {
-        sources.add((d['title'] as String?) ?? '');
+      final asks24hOnly = _matchesAny(q, const ['24 saat', 'puanlanmayan']) &&
+          !_matchesAny(q, const ['spam', 'yanlı', 'bias', 'sahte', 'şüpheli', 'sürekli']);
+
+      if (asks24hOnly) {
+        final msg = stale > 0
+            ? '24 saat içinde puanlanmayan görevlere otomatik 4★ atanır. Şu an bu durumda $stale görev var.'
+            : '24 saat içinde puanlanmayan görevlere otomatik 4★ atanır; şu an bekleyen görev yok.';
+        return ChatbotReply(
+          text: msg,
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Asistan',
+        );
       }
 
-      final buf = StringBuffer();
       if (flagged.isEmpty) {
-        buf.writeln(
-          'Şu an sürekli sabit 5★ veya 1★ spam örüntüsü tespit edilmedi.',
-        );
-      } else {
-        buf.writeln('Şüpheli puanlama örüntüsü tespit edildi:');
-        for (final item in flagged.whereType<Map<String, dynamic>>()) {
-          final patternLabel = item['pattern'] == 'constant_5_star'
-              ? 'sürekli 5★'
-              : 'sürekli 1★';
-          buf.writeln(
-            '• ${item['rater']}: ${item['count']} kez $patternLabel puan vermiş.',
-          );
-        }
-      }
-      if (stale > 0) {
-        buf.write(
-          '$stale görev 24 saattir değerlendirilmediği için varsayılan 4★ kuralı uygulanıyor.',
-        );
-      } else {
-        buf.write(
-          '24 saati aşan değerlendirilmemiş görev bulunmuyor (varsayılan yedek kural: 4★).',
+        return ChatbotReply(
+          text: stale > 0
+              ? 'Şüpheli spam puanlama yok. Sadece $stale görev 24 saati geçtiği için varsayılan 4★ alıyor.'
+              : 'Şüpheli spam veya yanlı puanlama tespit edilmedi.',
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Asistan',
         );
       }
+
+      final flaggedText = flagged
+          .whereType<Map<String, dynamic>>()
+          .map((item) {
+            final label = item['pattern'] == 'constant_5_star'
+                ? 'sürekli 5★'
+                : 'sürekli 1★';
+            return '${item['rater']} (${item['count']} kez $label)';
+          })
+          .join(', ');
       return ChatbotReply(
-        text: buf.toString().trim(),
+        text: 'Şüpheli puanlama tespit edildi: $flaggedText.',
         usedTools: usedTools,
-        retrievedSources: sources.where((s) => s.isNotEmpty).toList(),
-        sourceLabel: 'Yerel Tool-Calling + RAG',
+        retrievedSources: sources,
+        sourceLabel: 'Yerel Asistan',
       );
     }
 
@@ -1137,23 +1209,19 @@ class AiChatbotService {
           text: 'Öneri üretmek için ekipte kayıtlı üye bulunamadı.',
           usedTools: usedTools,
           retrievedSources: sources,
-          sourceLabel: 'Yerel Tool-Calling + RAG',
+          sourceLabel: 'Yerel Asistan',
         );
       }
       final top = recs.first;
-      final lines = recs
-          .take(3)
-          .map(
-            (r) =>
-                '• ${r['member']} (%${r['matchPercent']} uyum) — ${r['reason']}',
-          )
-          .join('\n');
+      final secondPart = recs.length > 1
+          ? ' Alternatif: ${recs[1]['member']} (%${recs[1]['matchPercent']}).'
+          : '';
       return ChatbotReply(
         text:
-            'Performans puanı ve beceri uyumuna göre en güçlü öneri: ${top['member']} (%${top['matchPercent']}).\n$lines',
+            'En uygun kişi ${top['member']} (%${top['matchPercent']} uyum · ${top['reason']}).$secondPart',
         usedTools: usedTools,
         retrievedSources: sources,
-        sourceLabel: 'Yerel Tool-Calling + RAG',
+        sourceLabel: 'Yerel Asistan',
       );
     }
 
@@ -1193,15 +1261,14 @@ class AiChatbotService {
       final memberEffort = res['recommendedMemberEffort'] as int? ?? 0;
 
       final text = member == null
-          ? 'Bu görev "$diff" ($effort/5 efor) olarak sınıflandırıldı, ancak ekipte henüz üye yok.'
-          : 'Bu görev "$diff" ($effort/5 efor) seviyesinde sınıflandırıldı.\n'
-              'En adil aday: $member (şu ana kadar $memberEffort toplam efor yükü ile en hafif sırada).';
+          ? '$effort/5 efor ($diff), ancak ekipte henüz üye yok.'
+          : '$effort/5 efor ($diff). En adil aday: $member ($memberEffort toplam efor ile en düşük yükte).';
 
       return ChatbotReply(
         text: text,
         usedTools: usedTools,
         retrievedSources: sources,
-        sourceLabel: 'Yerel Tool-Calling + RAG',
+        sourceLabel: 'Yerel Asistan',
       );
     }
 
@@ -1240,7 +1307,7 @@ class AiChatbotService {
           text: 'Henüz ekip üyesi bulunmuyor.',
           usedTools: usedTools,
           retrievedSources: sources,
-          sourceLabel: 'Yerel Tool-Calling + RAG',
+          sourceLabel: 'Yerel Asistan',
         );
       }
 
@@ -1255,54 +1322,87 @@ class AiChatbotService {
           );
         if (rated.isEmpty) {
           return ChatbotReply(
-            text:
-                'Henüz ekip arkadaşı performans puanı verilmemiş. Ekip sekmesinden bir üyenin profiline dokunup "Performansını Puanla" ile 1-5★ verebilirsin.',
+            text: 'Henüz kimseye performans puanı verilmemiş.',
             usedTools: usedTools,
             retrievedSources: sources,
-            sourceLabel: 'Yerel Tool-Calling + RAG',
+            sourceLabel: 'Yerel Asistan',
           );
         }
         final top = rated.first;
-        final lines = rated
+        if (_matchesAny(q, const ['en yüksek', 'kimde', 'lider']) &&
+            !_matchesAny(q, const ['sıralama', 'hepsi', 'liste'])) {
+          return ChatbotReply(
+            text:
+                'En yüksek performans puanı ${top['member']} üyesinde: ${top['performanceAverage']}★ (${top['performanceRatingCount']} oy).',
+            usedTools: usedTools,
+            retrievedSources: sources,
+            sourceLabel: 'Yerel Asistan',
+          );
+        }
+        final summary = rated
             .take(4)
-            .map(
-              (m) =>
-                  '• ${m['member']}: ${m['performanceAverage']}★ (${m['performanceRatingCount']} oy, ${m['totalEffort']} efor)',
-            )
-            .join('\n');
+            .map((m) => '${m['member']} ${m['performanceAverage']}★')
+            .join(' · ');
         return ChatbotReply(
-          text:
-              'En yüksek performans puanı ${top['member']} üyesinde (${top['performanceAverage']}★).\n$lines',
+          text: 'Performans sıralaması: $summary.',
           usedTools: usedTools,
           retrievedSources: sources,
-          sourceLabel: 'Yerel Tool-Calling + RAG',
+          sourceLabel: 'Yerel Asistan',
         );
       }
 
       final top = members.first;
       final least = members.last;
-      final lines = members
-          .map(
-            (m) =>
-                '• ${m['member']}: ${m['totalEffort']} efor (${m['completedTasks']} görev, %${m['effortSharePercent']})',
-          )
-          .join('\n');
 
+      if (_matchesAny(q, const ['en çok']) && !_matchesAny(q, const ['en az', 'denge', 'skor'])) {
+        return ChatbotReply(
+          text:
+              'En çok eforu ${top['member']} harcadı: ${top['totalEffort']} efor (${top['completedTasks']} görev, %${top['effortSharePercent']} pay).',
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Asistan',
+        );
+      }
+
+      if (_matchesAny(q, const ['en az']) && !_matchesAny(q, const ['en çok', 'denge', 'skor'])) {
+        return ChatbotReply(
+          text:
+              'En az yük ${least['member']} üyesinde: ${least['totalEffort']} efor (${least['completedTasks']} görev).',
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Asistan',
+        );
+      }
+
+      if (_matchesAny(q, const ['denge', 'skor'])) {
+        return ChatbotReply(
+          text:
+              'Grup denge skoru %$balance (toplam $totalEffort efor). En yoğun: ${top['member']} (${top['totalEffort']}), en rahat: ${least['member']} (${least['totalEffort']}).',
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Asistan',
+          suggestedAction: balance < 80
+              ? ChatbotSuggestedAction.balanceTurns
+              : ChatbotSuggestedAction.none,
+        );
+      }
+
+      final compact = members
+          .take(4)
+          .map((m) => '${m['member']} ${m['totalEffort']} efor')
+          .join(' · ');
       return ChatbotReply(
-        text:
-            'Grup Denge Skoru: %$balance (Toplam $totalEffort efor).\n'
-            'En çok efor: ${top['member']} (${top['totalEffort']} efor) · En az yük: ${least['member']} (${least['totalEffort']} efor).\n'
-            '$lines',
+        text: 'Denge %$balance (toplam $totalEffort efor): $compact.',
         usedTools: usedTools,
         retrievedSources: sources,
-        sourceLabel: 'Yerel Tool-Calling + RAG',
+        sourceLabel: 'Yerel Asistan',
         suggestedAction: balance < 80
             ? ChatbotSuggestedAction.balanceTurns
             : ChatbotSuggestedAction.none,
       );
     }
 
-    // 8. Default RAG search over 12 policies/guides + history
+    // 8. Targeted RAG search over policies/guides + history
     usedTools.add('search_knowledge_and_history');
     final ragRes = executeTool(
       'search_knowledge_and_history',
@@ -1317,46 +1417,74 @@ class AiChatbotService {
         .whereType<Map<String, dynamic>>()
         .toList();
 
-    for (final d in docs) {
-      final t = (d['title'] as String?) ?? '';
-      if (t.isNotEmpty) sources.add(t);
-    }
-
-    final buf = StringBuffer();
     if (docs.isNotEmpty) {
-      for (final d in docs) {
-        buf.writeln(d['content']);
-      }
-    }
-    if (history.isNotEmpty) {
-      buf.writeln('\nİlgili son kayıtlar:');
-      for (final h in history.take(3)) {
-        final r = h['rating'] != null ? ' · ${h['rating']}★' : '';
-        buf.writeln('• ${h['task']} — ${h['member']} (${h['effort']} efor$r)');
-      }
-    }
-
-    if (buf.isEmpty) {
-      usedTools.add('get_workload_summary');
-      final wl = executeTool(
-        'get_workload_summary',
-        const {},
-        contextData,
-        now: now,
-      );
-      buf.write(
-        '${contextData.workspaceName} alanında ${wl['activeTaskCount']} aktif görev, '
-        '${wl['totalCompletedTasks']} tamamlanan iş ve %${wl['groupBalanceScore']} adalet dengesi var. '
-        'Haftalık plan, kuyruk analizi, kişi raporu, performans puanları veya KVKK kuralları hakkında soru sorabilirsin.',
+      final topDoc = docs.first;
+      final title = (topDoc['title'] as String?) ?? '';
+      if (title.isNotEmpty) sources.add(title);
+      return ChatbotReply(
+        text: (topDoc['content'] as String? ?? '').trim(),
+        usedTools: usedTools,
+        retrievedSources: sources,
+        sourceLabel: 'Yerel Asistan',
       );
     }
 
-    return ChatbotReply(
-      text: buf.toString().trim(),
-      usedTools: usedTools,
-      retrievedSources: sources,
-      sourceLabel: 'Yerel Tool-Calling + RAG',
+    final asksHistory = _matchesAny(q, const ['geçmiş', 'son ', 'tamamla', 'ne yapıldı', 'kim yaptı']);
+    if (asksHistory && history.isNotEmpty) {
+      final lines = history
+          .take(3)
+          .map((h) => '• ${h['task']} — ${h['member']} (${h['effort']} efor)')
+          .join('\n');
+      return ChatbotReply(
+        text: 'İlgili son kayıtlar:\n$lines',
+        usedTools: usedTools,
+        retrievedSources: sources,
+        sourceLabel: 'Yerel Asistan',
+      );
+    }
+
+    return const ChatbotReply(
+      text:
+          'Bu soruyu yerel modda tam anlayamadım. Görev sırası, efor, kişi puanı veya kuralları sorabilirsin; her konuda serbest sohbet için sağ üstteki anahtar ikonundan ücretsiz Gemini API anahtarı ekleyebilirsin.',
+      usedTools: <String>[],
+      retrievedSources: <String>[],
+      sourceLabel: 'Yerel Asistan',
     );
+  }
+
+  static bool _isExactOrShortGreeting(String lowerQuestion) {
+    final cleaned = lowerQuestion.replaceAll(RegExp(r'[!.,?]+'), '').trim();
+    const greetings = <String>[
+      'merhaba',
+      'selam',
+      'slm',
+      'selamlar',
+      'günaydın',
+      'iyi günler',
+      'iyi akşamlar',
+      'hey',
+      'hi',
+      'hello',
+      'nasılsın',
+      'naber',
+      'ne haber',
+      'merhaba nasılsın',
+      'selam nasılsın',
+    ];
+    return greetings.contains(cleaned);
+  }
+
+  static ChatbotTaskSnapshot? _findMentionedTask(
+    String lowerQuestion,
+    List<ChatbotTaskSnapshot> tasks,
+  ) {
+    for (final t in tasks) {
+      final titleLower = t.title.trim().toLowerCase();
+      if (titleLower.length >= 3 && lowerQuestion.contains(titleLower)) {
+        return t;
+      }
+    }
+    return null;
   }
 
   static ChatbotMemberSnapshot? _findMentionedMember(

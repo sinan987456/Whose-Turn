@@ -266,6 +266,29 @@ void main() {
     );
     expect(followUp.usedTools, contains('suggest_next_assignee'));
     expect(followUp.text, contains('Sinan'));
+
+    // Conversational greeting & direct task/member lookups stay short and targeted
+    final greeting = await service.ask(question: 'Selam', contextData: ctx, now: now);
+    expect(greeting.usedTools, isEmpty);
+    expect(greeting.text.length, lessThan(140));
+
+    final taskOwner = await service.ask(
+      question: 'Fırın temizliği şu an kimde?',
+      contextData: ctx,
+      now: now,
+    );
+    expect(taskOwner.text, contains('Emre'));
+    expect(taskOwner.text, contains('4/5'));
+    expect(taskOwner.text.length, lessThan(140));
+
+    final memberTasks = await service.ask(
+      question: 'Sinan kaç görev yaptı?',
+      contextData: ctx,
+      now: now,
+    );
+    expect(memberTasks.text, contains('Sinan'));
+    expect(memberTasks.text, contains('3'));
+    expect(memberTasks.text.length, lessThan(140));
   });
 
   test('AiChatbotService executes Gemini functionCall loop with KVKK anonymization', () async {

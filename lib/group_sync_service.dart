@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'availability.dart';
 import 'fairness_service.dart';
@@ -54,9 +55,38 @@ class GroupSyncState {
 class GroupSyncService {
   GroupSyncService._();
 
+  static const String _geminiApiKeyPref = 'whose_turn_gemini_api_key';
+
   static final ValueNotifier<String> geminiApiKey = ValueNotifier<String>(
     FairnessService.envGeminiApiKey,
   );
+
+  static Future<void> loadSavedGeminiApiKey() async {
+    if (FairnessService.envGeminiApiKey.trim().isNotEmpty) {
+      geminiApiKey.value = FairnessService.envGeminiApiKey.trim();
+      return;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_geminiApiKeyPref)?.trim() ?? '';
+      if (saved.isNotEmpty) {
+        geminiApiKey.value = saved;
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> saveGeminiApiKey(String rawKey) async {
+    final clean = rawKey.trim();
+    geminiApiKey.value = clean;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (clean.isEmpty) {
+        await prefs.remove(_geminiApiKeyPref);
+      } else {
+        await prefs.setString(_geminiApiKeyPref, clean);
+      }
+    } catch (_) {}
+  }
 
   static GroupSyncState buildState({
     required Map<String, dynamic> groupData,

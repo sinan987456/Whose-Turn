@@ -16,6 +16,7 @@ import 'authentication.dart';
 import 'complete_task_sheet.dart';
 import 'firebase_options.dart';
 import 'group_service.dart';
+import 'group_sync_service.dart';
 import 'group_workspace.dart';
 import 'groups.dart';
 import 'models/chore_models.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await loadSavedAppLocale();
   await loadSavedAppThemeMode();
+  await GroupSyncService.loadSavedGeminiApiKey();
   runApp(const SiraKimdeApp());
 }
 
@@ -593,7 +595,63 @@ class _HomePageState extends State<HomePage> {
     showAiChatbotSheet(
       context,
       contextData: contextData,
+      geminiApiKey: GroupSyncService.geminiApiKey.value,
+      onConfigureApiKey: _configureDemoGeminiApiKey,
       onBalanceTurns: _ctrl.balanceTaskTurns,
+    );
+  }
+
+  Future<void> _configureDemoGeminiApiKey() async {
+    var draft = GroupSyncService.geminiApiKey.value;
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ctx.tr('Gemini AI API Anahtarı')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              ctx.tr(
+                'Ücretsiz Google AI Studio anahtarını girersen asistan her soruna Gemini ile doğal ve kısa cevap verir. Anahtar yalnızca bu cihazda saklanır.',
+              ),
+              style: const TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              initialValue: draft,
+              obscureText: true,
+              onChanged: (v) => draft = v,
+              decoration: const InputDecoration(
+                labelText: 'GEMINI_API_KEY',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(ctx.tr('İptal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, draft.trim()),
+            child: Text(ctx.tr('Kaydet')),
+          ),
+        ],
+      ),
+    );
+    if (updated == null || !mounted) return;
+    await GroupSyncService.saveGeminiApiKey(updated);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          updated.isEmpty
+              ? context.tr('Gemini API anahtarı temizlendi; yerel asistan aktif.')
+              : context.tr('Gemini AI anahtarı kaydedildi.'),
+        ),
+      ),
     );
   }
 

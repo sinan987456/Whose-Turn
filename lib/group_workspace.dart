@@ -841,7 +841,8 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
     );
     ctrl.dispose();
     if (updated == null || !mounted) return;
-    GroupSyncService.geminiApiKey.value = updated;
+    await GroupSyncService.saveGeminiApiKey(updated);
+    if (!mounted) return;
     setState(() {});
     _showMsg(
       updated.isEmpty

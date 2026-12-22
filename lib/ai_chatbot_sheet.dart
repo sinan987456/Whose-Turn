@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'ai_chatbot_service.dart';
 import 'app_localization.dart';
 import 'app_theme.dart';
+import 'group_sync_service.dart';
 
 class _ChatBubble {
   const _ChatBubble({
@@ -74,31 +75,39 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
   bool _sending = false;
 
   static const List<String> _quickPrompts = <String>[
-    'Bu haftanın adil görev planını çıkar',
-    'Aktif görev kuyruğunda dengesizlik var mı?',
     'Bu hafta en çok eforu kim harcadı?',
-    'Fırın temizliği sıradaki kime düşmeli?',
+    'Haftalık adil plan çıkar',
+    'Kuyrukta dengesizlik var mı?',
     'En yüksek performans puanı kimde?',
-    'Proje için en uygun ekip arkadaşı kim?',
-    'Şüpheli spam puan var mı?',
-    'KVKK gizlilik kuralı nasıl çalışıyor?',
+    'Fırın temizliği kime düşmeli?',
+    'Proje için en uygun kişi kim?',
   ];
+
+  String get _effectiveApiKey {
+    final live = GroupSyncService.geminiApiKey.value.trim();
+    if (live.isNotEmpty) return live;
+    return widget.geminiApiKey.trim();
+  }
 
   @override
   void initState() {
     super.initState();
+    GroupSyncService.geminiApiKey.addListener(_onApiKeyChanged);
     _addWelcomeMessage();
+  }
+
+  void _onApiKeyChanged() {
+    if (mounted) setState(() {});
   }
 
   void _addWelcomeMessage() {
     _messages.add(
       _ChatBubble(
         isUser: false,
-        text:
-            'Merhaba! Ben Whose Turn AI Asistanı. 8 araç (Tool-Calling) ve 12 dokümanlık Mini-RAG ile haftalık plan çıkarabilir, kuyruk dengesizliğini tespit edebilir, kişi bazlı performans raporu ve proje eşleşmesi üretebilirim.',
-        sourceLabel: widget.geminiApiKey.trim().isNotEmpty
-            ? 'Gemini Tool-Calling (8 Araç) Hazır'
-            : 'Yerel Tool-Calling (8 Araç) + RAG',
+        text: 'Merhaba! Görev sırası, efor dengesi veya ekip hakkında ne sormak istersin?',
+        sourceLabel: _effectiveApiKey.isNotEmpty
+            ? 'Gemini Canlı'
+            : 'Yerel Asistan',
       ),
     );
   }
@@ -112,6 +121,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
 
   @override
   void dispose() {
+    GroupSyncService.geminiApiKey.removeListener(_onApiKeyChanged);
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -138,7 +148,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
         question: text,
         contextData: widget.contextData,
         conversationHistory: historyTurns,
-        apiKey: widget.geminiApiKey,
+        apiKey: _effectiveApiKey,
       );
       if (!mounted) return;
       setState(() {
@@ -244,7 +254,9 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                             ),
                           ),
                           Text(
-                            '${widget.contextData.workspaceName} · 8 Tool + RAG',
+                            _effectiveApiKey.isNotEmpty
+                                ? '${widget.contextData.workspaceName} · Gemini Canlı'
+                                : '${widget.contextData.workspaceName} · Yerel Mod',
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
@@ -265,7 +277,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                         onPressed: widget.onConfigureApiKey,
                         icon: Icon(
                           Icons.key_rounded,
-                          color: widget.geminiApiKey.trim().isNotEmpty
+                          color: _effectiveApiKey.isNotEmpty
                               ? AppColors.secondary
                               : AppColors.inkMuted(context),
                         ),
