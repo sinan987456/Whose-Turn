@@ -167,6 +167,7 @@ const _englishTranslations = <String, String>{
   'Profilim': 'My profile',
   'Gruplar': 'Groups',
   'Ayarlar': 'Settings',
+  'Filtreyi Temizle': 'Reset filter',
   'Açık İşler': 'Open tasks',
   'Hatırlatma': 'Reminders',
   'Canlı Grup': 'Live group',

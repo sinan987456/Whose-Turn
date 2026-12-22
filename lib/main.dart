@@ -1797,12 +1797,24 @@ class _HomePageState extends State<HomePage> {
         if (filteredTasks.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: _emptyState(
-              Icons.task_alt_rounded,
-              context.tr('Bu filtrede görev yok'),
-              context.tr(
-                'Filtreyi değiştirebilir veya + / Şablonlar ile yeni görev ekleyebilirsin.',
-              ),
+            child: Column(
+              children: [
+                _emptyState(
+                  Icons.task_alt_rounded,
+                  context.tr('Bu filtrede görev yok'),
+                  context.tr(
+                    'Filtreyi değiştirebilir veya + / Şablonlar ile yeni görev ekleyebilirsin.',
+                  ),
+                ),
+                if (_taskFilter != 'all') ...[
+                  const SizedBox(height: 10),
+                  FilledButton.tonalIcon(
+                    onPressed: () => setState(() => _taskFilter = 'all'),
+                    icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
+                    label: Text(context.tr('Filtreyi Temizle')),
+                  ),
+                ],
+              ],
             ),
           )
         else
