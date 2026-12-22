@@ -551,4 +551,26 @@ void main() {
 
     expect(resetEmail, 'emre@example.com');
   });
+
+  test('AppController tracks streaks and advances recurring task due dates', () {
+    final controller = AppController(enableFirebaseSync: false);
+    addTearDown(controller.dispose);
+
+    final startDue = DateTime(2026, 12, 22, 18, 0);
+    controller.addTask(
+      title: 'Haftalık çöp',
+      firstMember: controller.primaryUserName,
+      recurrence: 'weekly',
+      dueDate: startDue,
+    );
+
+    final recurring = controller.tasks.last;
+    expect(recurring.recurrence, 'weekly');
+    expect(recurring.dueDate, startDue);
+
+    controller.completeTask(recurring, effortPoints: 1, rating: 5);
+    expect(recurring.dueDate, startDue.add(const Duration(days: 7)));
+    expect(controller.currentStreakDays(), greaterThanOrEqualTo(1));
+    expect(controller.weeklyCompletedCount(), 1);
+  });
 }

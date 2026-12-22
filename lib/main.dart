@@ -19,6 +19,8 @@ import 'group_service.dart';
 import 'group_workspace.dart';
 import 'groups.dart';
 import 'models/chore_models.dart';
+import 'notifications_sheet.dart';
+import 'onboarding_page.dart';
 import 'router/app_router.dart';
 import 'state/app_controller.dart';
 import 'superapp_widgets.dart';
@@ -227,6 +229,19 @@ class _HomePageState extends State<HomePage> {
   MemberProfile get _activeProfile => _ctrl.activeProfile;
 
   @override
+  void initState() {
+    super.initState();
+    if (_ctrl.enableFirebaseSync) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final seen = await hasSeenOnboarding();
+        if (!seen && mounted) {
+          await showOnboardingModal(context);
+        }
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -337,6 +352,8 @@ class _HomePageState extends State<HomePage> {
           (result['effortPoints'] as int?) ?? suggestTaskEffort(title);
       final category = (result['category'] as String?) ?? 'Genel';
       final note = (result['note'] as String?) ?? '';
+      final dueDate = result['dueDate'] as DateTime?;
+      final recurrence = (result['recurrence'] as String?) ?? 'none';
 
       final groupId = _activeGroupId;
       if (groupId != null) {
@@ -355,6 +372,8 @@ class _HomePageState extends State<HomePage> {
         effortPoints: effort,
         category: category,
         note: note,
+        dueDate: dueDate,
+        recurrence: recurrence,
       );
     }
   }
@@ -934,6 +953,40 @@ class _HomePageState extends State<HomePage> {
     _openDemoAiChatbot();
   }
 
+  List<AppNotificationItem> _buildAppNotifications() {
+    final items = <AppNotificationItem>[];
+    for (final task in _tasks.where((t) => t.currentMember == _activeProfileName)) {
+      final overdue = task.isOverdue;
+      items.add(
+        AppNotificationItem(
+          title: overdue ? '${task.title} · Gecikti' : 'Sıra sende: ${task.title}',
+          subtitle: '${effortDifficultyLabel(task.effortPoints)} (${task.effortPoints} efor)',
+          icon: overdue ? Icons.schedule_rounded : Icons.assignment_turned_in_outlined,
+          color: overdue ? AppColors.danger : AppColors.primary,
+          actionLabel: 'Tamamla',
+          onAction: () => _completeTaskWithRating(task),
+        ),
+      );
+    }
+    for (final rev in _activeProfile.performanceRatings.take(2)) {
+      items.add(
+        AppNotificationItem(
+          title: '${rev.raterName} sana ${rev.stars}★ performans puanı verdi',
+          subtitle: rev.comment.isNotEmpty
+              ? rev.comment
+              : (rev.tags.isNotEmpty ? rev.tags.join(' · ') : 'Profilinde görünür'),
+          icon: Icons.star_outline_rounded,
+          color: AppColors.warning,
+        ),
+      );
+    }
+    return items;
+  }
+
+  void _openNotificationsCenter() {
+    showNotificationsSheet(context, items: _buildAppNotifications());
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -948,6 +1001,7 @@ class _HomePageState extends State<HomePage> {
         final avatarChar = _primaryUserName.isNotEmpty
             ? _primaryUserName[0].toUpperCase()
             : 'S';
+        final notifCount = _buildAppNotifications().length;
         return Scaffold(
           backgroundColor: AppColors.bg(context),
           body: Column(
@@ -965,10 +1019,12 @@ class _HomePageState extends State<HomePage> {
                 onToggleTheme: toggleAppThemeMode,
                 onSignOut: _signOut,
                 onSettings: _showAppSettings,
+                onNotifications: _openNotificationsCenter,
+                notificationCount: notifCount,
                 onInfo: () => showAboutDialog(
                   context: context,
                   applicationName: 'Sıra Kimde?',
-                  applicationVersion: '2.4',
+                  applicationVersion: '2.5',
                   children: [
                     Text(
                       context.tr(
@@ -978,6 +1034,42 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
               ),
+              if (_ctrl.isOffline)
+                Material(
+                  color: AppColors.warningSurface(context),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.cloud_off_rounded,
+                          size: 18,
+                          color: AppColors.warning,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            context.tr(
+                              'Çevrimdışı mod — bağlantı gelince eşitlenecek.',
+                            ),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink(context),
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _ctrl.retrySync,
+                          child: Text(context.tr('Tekrar Dene')),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               Expanded(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 220),
@@ -1012,9 +1104,9 @@ class _HomePageState extends State<HomePage> {
                   onTap: _openActiveAiChatbot,
                   child: const Center(
                     child: Icon(
-                      Icons.smart_toy_rounded,
+                      Icons.chat_bubble_outline_rounded,
                       color: Colors.white,
-                      size: 27,
+                      size: 25,
                     ),
                   ),
                 ),
@@ -1334,10 +1426,173 @@ class _HomePageState extends State<HomePage> {
                 icon: const Icon(Icons.copy_rounded),
               ),
             ),
+            const Divider(height: 1),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                (_user?.emailVerified ?? false)
+                    ? Icons.verified_user_outlined
+                    : Icons.mark_email_unread_outlined,
+                color: (_user?.emailVerified ?? false)
+                    ? AppColors.secondary
+                    : AppColors.warning,
+              ),
+              title: Text(context.tr('E-posta Doğrulama')),
+              subtitle: Text(
+                context.tr(
+                  (_user?.emailVerified ?? false)
+                      ? 'E-posta adresin doğrulandı'
+                      : 'Doğrulama bağlantısı gönder',
+                ),
+              ),
+              onTap: (_user?.emailVerified ?? false)
+                  ? null
+                  : () async {
+                      Navigator.pop(context);
+                      try {
+                        await _ctrl.sendEmailVerification();
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              this.context.tr(
+                                'Doğrulama bağlantısı e-posta adresine gönderildi.',
+                              ),
+                            ),
+                          ),
+                        );
+                      } catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          SnackBar(content: Text('$e')),
+                        );
+                      }
+                    },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.lock_reset_rounded),
+              title: Text(context.tr('Şifre Değiştir')),
+              subtitle: Text(context.tr('Hesap şifreni güncelle')),
+              onTap: () {
+                Navigator.pop(context);
+                _showChangePasswordDialog();
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.explore_outlined),
+              title: Text(context.tr('Uygulama Turu')),
+              subtitle: Text(context.tr('Temel özellikleri tekrar gör')),
+              onTap: () {
+                Navigator.pop(context);
+                showOnboardingModal(this.context);
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(
+                Icons.delete_forever_outlined,
+                color: AppColors.danger,
+              ),
+              title: Text(
+                context.tr('Hesabımı Kalıcı Sil'),
+                style: const TextStyle(color: AppColors.danger),
+              ),
+              subtitle: Text(context.tr('KVKK kapsamında tüm verilerini siler')),
+              onTap: () {
+                Navigator.pop(context);
+                _confirmDeleteAccount();
+              },
+            ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _showChangePasswordDialog() async {
+    var nextPass = '';
+    String? err;
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(ctx.tr('Şifre Değiştir')),
+          content: TextFormField(
+            obscureText: true,
+            onChanged: (v) => nextPass = v,
+            decoration: InputDecoration(
+              labelText: ctx.tr('Yeni Şifre (en az 6 karakter)'),
+              errorText: err != null ? ctx.tr(err!) : null,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(ctx.tr('Vazgeç')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (nextPass.length < 6) {
+                  setLocal(() => err = 'Şifre en az 6 karakter olmalı.');
+                  return;
+                }
+                try {
+                  await _ctrl.updatePassword(nextPass);
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } on FirebaseAuthException catch (e) {
+                  setLocal(() => err = firebaseAuthErrorMessage(e));
+                }
+              },
+              child: Text(ctx.tr('Güncelle')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (updated == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('Şifren başarıyla güncellendi.'))),
+      );
+    }
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ctx.tr('Hesabımı Kalıcı Sil')),
+        content: Text(
+          ctx.tr(
+            'Hesabın ve kişisel çalışma alanındaki tüm veriler kalıcı olarak silinecek. Bu işlem geri alınamaz.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(ctx.tr('Vazgeç')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ctx.tr('Kalıcı Sil')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _ctrl.deleteAccountPermanently();
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr(firebaseAuthErrorMessage(e)))),
+      );
+    }
   }
 
   void _showTemplatePacksSheet() {
@@ -1627,7 +1882,7 @@ class _HomePageState extends State<HomePage> {
                             ),
                           );
                         },
-                  icon: const Icon(Icons.auto_fix_high_rounded),
+                  icon: const Icon(Icons.tune_rounded),
                   label: Text(context.tr('Sıraları Efor Yüküne Göre Dengele')),
                 ),
               ),
@@ -1844,7 +2099,7 @@ class _HomePageState extends State<HomePage> {
     final quickActions = <SuperAppQuickAction>[
       SuperAppQuickAction(
         label: 'Şablonlar',
-        icon: Icons.auto_awesome_motion_rounded,
+        icon: Icons.layers_outlined,
         color: AppColors.magenta,
         onTap: _showTemplatePacksSheet,
       ),
@@ -1889,6 +2144,38 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
+              if (_ctrl.currentStreakDays() > 0) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.warningSurface(context),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.local_fire_department_rounded,
+                        size: 14,
+                        color: AppColors.warning,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '${_ctrl.currentStreakDays()}g',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.ink(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -1954,7 +2241,7 @@ class _HomePageState extends State<HomePage> {
                                   );
                                 },
                           icon: const Icon(
-                            Icons.auto_fix_high_rounded,
+                            Icons.tune_rounded,
                             size: 16,
                           ),
                           label: Text(context.tr('Adil Dengele')),
@@ -2161,6 +2448,52 @@ class _HomePageState extends State<HomePage> {
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.inkSecondary(context),
+                                ),
+                              ),
+                            ),
+                          if (task.recurrence != 'none')
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primarySurface(context),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                context.tr(
+                                  task.recurrence == 'daily'
+                                      ? 'Günlük'
+                                      : 'Haftalık',
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          if (task.dueDate != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: task.isOverdue
+                                    ? AppColors.dangerSoft
+                                    : AppColors.warningSurface(context),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${task.dueDate!.day.toString().padLeft(2, '0')}.${task.dueDate!.month.toString().padLeft(2, '0')}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: task.isOverdue
+                                      ? AppColors.danger
+                                      : AppColors.ink(context),
                                 ),
                               ),
                             ),
@@ -4045,6 +4378,8 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
   int _effortPoints = 2;
   bool _manualEffort = false;
   String _category = 'Ev İşi';
+  String _recurrence = 'none';
+  DateTime? _dueDate;
   static const List<String> _categories = [
     'Ev İşi',
     'Proje',
@@ -4088,6 +4423,8 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
         'effortPoints': _effortPoints,
         'category': _category,
         'note': _noteController.text.trim(),
+        'recurrence': _recurrence,
+        'dueDate': _dueDate,
       });
     }
   }
@@ -4169,6 +4506,40 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
                 _manualEffort = true;
                 _effortPoints = s.first;
               }),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _recurrence,
+              decoration: InputDecoration(labelText: context.tr('Tekrarlama')),
+              items: [
+                DropdownMenuItem(value: 'none', child: Text(context.tr('Tek seferlik'))),
+                DropdownMenuItem(value: 'daily', child: Text(context.tr('Günlük'))),
+                DropdownMenuItem(value: 'weekly', child: Text(context.tr('Haftalık'))),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _recurrence = v);
+              },
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final now = DateTime.now();
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _dueDate ?? now,
+                  firstDate: now,
+                  lastDate: now.add(const Duration(days: 365)),
+                );
+                if (picked != null && mounted) {
+                  setState(() => _dueDate = picked);
+                }
+              },
+              icon: const Icon(Icons.event_outlined, size: 18),
+              label: Text(
+                _dueDate == null
+                    ? context.tr('Son tarih seç (isteğe bağlı)')
+                    : '${_dueDate!.day.toString().padLeft(2, '0')}.${_dueDate!.month.toString().padLeft(2, '0')}.${_dueDate!.year}',
+              ),
             ),
             const SizedBox(height: 12),
             TextField(

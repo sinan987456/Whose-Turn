@@ -225,7 +225,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                         borderRadius: BorderRadius.circular(13),
                       ),
                       child: const Icon(
-                        Icons.smart_toy_rounded,
+                        Icons.forum_outlined,
                         color: Colors.white,
                         size: 20,
                       ),
@@ -392,13 +392,24 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                         color: AppColors.primarySurface(context),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Text(
-                        '⚙ $tool',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.build_outlined,
+                            size: 11,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            tool,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   for (final src in msg.retrievedSources)
@@ -411,13 +422,24 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                         color: AppColors.secondarySurface(context),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Text(
-                        '📚 $src',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.secondary,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.menu_book_outlined,
+                            size: 11,
+                            color: AppColors.secondary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            src,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.secondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                 ],
@@ -438,7 +460,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
               const SizedBox(height: 10),
               FilledButton.tonalIcon(
                 onPressed: _applyBalanceTurns,
-                icon: const Icon(Icons.auto_fix_high_rounded, size: 17),
+                icon: const Icon(Icons.tune_rounded, size: 17),
                 label: Text(context.tr('Sıraları Adil Dengele')),
               ),
             ],

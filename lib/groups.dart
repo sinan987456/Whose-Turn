@@ -866,7 +866,7 @@ class _GroupsPageState extends State<GroupsPage> {
               child: Row(
                 children: [
                   const Icon(
-                    Icons.auto_awesome_rounded,
+                    Icons.insights_rounded,
                     size: 18,
                     color: AppColors.primary,
                   ),

@@ -139,6 +139,8 @@ class Task {
     this.effortPoints = 1,
     this.category = 'Genel',
     this.note = '',
+    this.dueDate,
+    this.recurrence = 'none',
   });
 
   final String? id;
@@ -149,9 +151,14 @@ class Task {
   int effortPoints;
   String category;
   String note;
+  DateTime? dueDate;
+  String recurrence; // 'none' | 'daily' | 'weekly'
 
   String get currentMember =>
       members.isEmpty ? '' : members[turn % members.length];
+
+  bool get isOverdue =>
+      dueDate != null && dueDate!.isBefore(DateTime.now());
 
   Map<String, dynamic> toMap() => {
     'title': title,
@@ -161,10 +168,13 @@ class Task {
     'effortPoints': effortPoints,
     'category': category,
     'note': note,
+    'dueDate': dueDate != null ? Timestamp.fromDate(dueDate!) : null,
+    'recurrence': recurrence,
   };
 
   factory Task.fromMap(String id, Map<String, dynamic> map) {
     final rawMembers = (map['members'] as List<dynamic>? ?? const []);
+    final rawDue = map['dueDate'];
     return Task(
       id: id,
       title: (map['title'] as String?) ?? '',
@@ -174,6 +184,8 @@ class Task {
       effortPoints: (map['effortPoints'] as int?) ?? 1,
       category: (map['category'] as String?) ?? 'Genel',
       note: (map['note'] as String?) ?? '',
+      dueDate: rawDue is Timestamp ? rawDue.toDate() : null,
+      recurrence: (map['recurrence'] as String?) ?? 'none',
     );
   }
 }

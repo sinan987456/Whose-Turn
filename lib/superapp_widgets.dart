@@ -14,6 +14,8 @@ class SuperAppHeader extends StatelessWidget {
     required this.onSignOut,
     required this.onInfo,
     this.onSettings,
+    this.onNotifications,
+    this.notificationCount = 0,
     this.onToggleTheme,
     this.gradient = AppColors.magentaGradient,
     super.key,
@@ -28,6 +30,8 @@ class SuperAppHeader extends StatelessWidget {
   final VoidCallback onSignOut;
   final VoidCallback onInfo;
   final VoidCallback? onSettings;
+  final VoidCallback? onNotifications;
+  final int notificationCount;
   final VoidCallback? onToggleTheme;
   final LinearGradient gradient;
 
@@ -107,6 +111,41 @@ class SuperAppHeader extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (onNotifications != null)
+                      IconButton(
+                        key: const Key('notifications-button'),
+                        tooltip: context.tr('Bildirimler'),
+                        onPressed: onNotifications,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 34,
+                          minHeight: 34,
+                        ),
+                        icon: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            const Icon(
+                              Icons.notifications_none_rounded,
+                              color: Colors.white,
+                              size: 21,
+                            ),
+                            if (notificationCount > 0)
+                              Positioned(
+                                right: -2,
+                                top: -2,
+                                child: Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFFACC15),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
                     IconButton(
                       key: const Key('settings-button'),
                       tooltip: context.tr('Ayarlar'),

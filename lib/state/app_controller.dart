@@ -94,6 +94,7 @@ class AppController extends ChangeNotifier {
   User? _user;
   bool _authReady = false;
   Object? _authError;
+  bool _isOffline = false;
   AppTab _currentTab = AppTab.tasks;
   String? _activeGroupId;
   bool _userExplicitlyPickedDemo = false;
@@ -108,6 +109,7 @@ class AppController extends ChangeNotifier {
   bool get isSignedIn => _user != null;
   bool get authReady => _authReady;
   Object? get authError => _authError;
+  bool get isOffline => _isOffline;
   AppTab get currentTab => _currentTab;
   int get tabIndex => _currentTab.tabIndex;
   String? get activeGroupId => _activeGroupId;
@@ -369,6 +371,8 @@ class AppController extends ChangeNotifier {
     int? effortPoints,
     String category = 'Genel',
     String note = '',
+    DateTime? dueDate,
+    String recurrence = 'none',
   }) {
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty || _members.isEmpty) return;
@@ -383,6 +387,8 @@ class AppController extends ChangeNotifier {
         effortPoints: effort,
         category: category.trim().isEmpty ? 'Genel' : category.trim(),
         note: note.trim(),
+        dueDate: dueDate,
+        recurrence: recurrence,
       ),
     );
     notifyListeners();
@@ -446,9 +452,42 @@ class AppController extends ChangeNotifier {
     );
     task.turn = (task.turn + 1) % task.members.length;
     task.completedCount++;
+    if (task.recurrence == 'daily') {
+      final base = task.dueDate ?? DateTime.now();
+      task.dueDate = base.add(const Duration(days: 1));
+    } else if (task.recurrence == 'weekly') {
+      final base = task.dueDate ?? DateTime.now();
+      task.dueDate = base.add(const Duration(days: 7));
+    }
     notifyListeners();
     _persistPersonalFirestore();
     return task.currentMember;
+  }
+
+  /// Counts consecutive days (ending today or yesterday) with >=1 completed task.
+  int currentStreakDays([DateTime? now]) {
+    if (_history.isEmpty) return 0;
+    final ref = now ?? DateTime.now();
+    final daySet = <DateTime>{
+      for (final h in _history) DateTime(h.time.year, h.time.month, h.time.day),
+    };
+    var cursor = DateTime(ref.year, ref.month, ref.day);
+    if (!daySet.contains(cursor)) {
+      cursor = cursor.subtract(const Duration(days: 1));
+      if (!daySet.contains(cursor)) return 0;
+    }
+    var streak = 0;
+    while (daySet.contains(cursor)) {
+      streak++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    return streak;
+  }
+
+  /// Number of tasks completed in the last 7 days.
+  int weeklyCompletedCount([DateTime? now]) {
+    final cutoff = (now ?? DateTime.now()).subtract(const Duration(days: 7));
+    return _history.where((h) => h.time.isAfter(cutoff)).length;
   }
 
   void skipTaskTurn(Task task) {
@@ -688,6 +727,46 @@ class AppController extends ChangeNotifier {
 
   Future<void> signOut() async {
     await FirebaseAuth.instance.signOut();
+  }
+
+  Future<void> sendEmailVerification() async {
+    final current = FirebaseAuth.instance.currentUser;
+    if (current != null && !current.emailVerified) {
+      await current.sendEmailVerification();
+    }
+  }
+
+  Future<void> updatePassword(String newPassword) async {
+    final current = FirebaseAuth.instance.currentUser;
+    if (current == null) return;
+    await current.updatePassword(newPassword);
+  }
+
+  Future<void> deleteAccountPermanently() async {
+    final current = FirebaseAuth.instance.currentUser;
+    if (current == null) return;
+    final personalRef = _personalDocRef(current);
+    if (personalRef != null) {
+      await personalRef.delete().catchError((_) {});
+    }
+    await current.delete();
+  }
+
+  Future<void> retrySync() async {
+    final current = _user;
+    if (current == null || !enableFirebaseSync) return;
+    try {
+      await _loadOrInitializePersonalFirestore(current);
+      if (_isOffline) {
+        _isOffline = false;
+        notifyListeners();
+      }
+    } catch (_) {
+      if (!_isOffline) {
+        _isOffline = true;
+        notifyListeners();
+      }
+    }
   }
 
   @override
