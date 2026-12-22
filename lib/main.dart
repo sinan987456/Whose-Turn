@@ -1077,6 +1077,55 @@ class _HomePageState extends State<HomePage> {
                 trailing: const LanguagePickerButton(),
               ),
             ),
+            const Divider(height: 1),
+            ValueListenableBuilder<ThemeMode>(
+              valueListenable: appThemeMode,
+              builder: (context, mode, _) {
+                final dark = mode == ThemeMode.dark;
+                return SwitchListTile(
+                  key: const Key('settings-theme-switch'),
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(
+                    dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                  ),
+                  title: Text(context.tr('Tema')),
+                  subtitle: Text(
+                    context.tr(dark ? 'Koyu tema' : 'Açık tema'),
+                  ),
+                  value: dark,
+                  onChanged: (value) {
+                    unawaited(
+                      setAppThemeMode(value ? ThemeMode.dark : ThemeMode.light),
+                    );
+                  },
+                );
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              key: const Key('settings-user-id-tile'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.badge_outlined),
+              title: Text(context.tr("Kullanıcı ID'm")),
+              subtitle: Text(_myUserCode),
+              trailing: IconButton(
+                tooltip: context.tr('Kopyala'),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: _myUserCode));
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        this.context.tr(
+                          'Kullanıcı ID kopyalandı: $_myUserCode',
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded),
+              ),
+            ),
           ],
         ),
       ),
