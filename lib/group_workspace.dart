@@ -1191,12 +1191,6 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
 
     final quickActions = <SuperAppQuickAction>[
       SuperAppQuickAction(
-        label: 'AI Asistan',
-        icon: Icons.smart_toy_rounded,
-        color: AppColors.violet,
-        onTap: () => _openLiveAiChatbot(state, tasks, history),
-      ),
-      SuperAppQuickAction(
         label: 'Açık İşler',
         icon: Icons.pan_tool_alt_rounded,
         color: AppColors.magenta,
@@ -1216,6 +1210,14 @@ class GroupWorkspaceViewState extends State<GroupWorkspaceView> {
         icon: Icons.tune_rounded,
         color: AppColors.cobalt,
         onTap: () => _openGroupSettings(state),
+      ),
+      SuperAppQuickAction(
+        label: isDarkMode(context) ? 'Aydınlık' : 'Koyu Mod',
+        icon: isDarkMode(context)
+            ? Icons.light_mode_rounded
+            : Icons.dark_mode_rounded,
+        color: isDarkMode(context) ? AppColors.warning : AppColors.navy,
+        onTap: toggleAppThemeMode,
       ),
     ];
 

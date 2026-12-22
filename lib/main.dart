@@ -67,6 +67,7 @@ class _SiraKimdeAppState extends State<SiraKimdeApp> {
       onRegister: _controller.registerWithEmail,
       onRegisterWithName: (displayName, email, password) => _controller
           .registerWithEmail(email, password, displayName: displayName),
+      onResetPassword: _controller.sendPasswordResetEmail,
     ),
     homeBuilder: (_) => HomePage(controller: _controller),
   );
@@ -1839,13 +1840,8 @@ class _HomePageState extends State<HomePage> {
       ),
     ];
 
+    final dark = isDarkMode(context);
     final quickActions = <SuperAppQuickAction>[
-      SuperAppQuickAction(
-        label: 'AI Asistan',
-        icon: Icons.smart_toy_rounded,
-        color: AppColors.violet,
-        onTap: _openDemoAiChatbot,
-      ),
       SuperAppQuickAction(
         label: 'Şablonlar',
         icon: Icons.auto_awesome_motion_rounded,
@@ -1866,6 +1862,12 @@ class _HomePageState extends State<HomePage> {
         onTap: () => setState(() {
           _taskFilter = _taskFilter == 'mine' ? 'all' : 'mine';
         }),
+      ),
+      SuperAppQuickAction(
+        label: dark ? 'Aydınlık' : 'Koyu Mod',
+        icon: dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+        color: dark ? AppColors.warning : AppColors.navy,
+        onTap: toggleAppThemeMode,
       ),
     ];
 

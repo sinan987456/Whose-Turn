@@ -188,6 +188,13 @@ const _englishTranslations = <String, String>{
   'Sohbeti Temizle': 'Clear chat',
   'Sıraları Adil Dengele': 'Balance turns fairly',
   'Yanıt kopyalandı': 'Reply copied',
+  'Şifremi unuttum?': 'Forgot password?',
+  'Şifre Sıfırlama': 'Reset Password',
+  'E-posta adresini yaz; sana şifre sıfırlama bağlantısı gönderelim.':
+      'Enter your email address and we will send you a password reset link.',
+  'Sıfırlama Linki Gönder': 'Send Reset Link',
+  'Şifre sıfırlama bağlantısı e-posta adresine gönderildi.':
+      'Password reset link has been sent to your email.',
   'Tema': 'Theme',
   'Açık tema': 'Light theme',
   'Koyu tema': 'Dark theme',

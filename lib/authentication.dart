@@ -41,17 +41,21 @@ String firebaseAuthErrorMessage(FirebaseAuthException error) {
   }
 }
 
+typedef PasswordResetAction = Future<void> Function(String email);
+
 class AuthPage extends StatefulWidget {
   const AuthPage({
     required this.onSignIn,
     required this.onRegister,
     this.onRegisterWithName,
+    this.onResetPassword,
     super.key,
   });
 
   final EmailPasswordAction onSignIn;
   final EmailPasswordAction onRegister;
   final RegisterWithNameAction? onRegisterWithName;
+  final PasswordResetAction? onResetPassword;
 
   @override
   State<AuthPage> createState() => _AuthPageState();
@@ -74,6 +78,125 @@ class _AuthPageState extends State<AuthPage> {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _showForgotPasswordDialog() async {
+    var resetEmail = _emailController.text.trim();
+    String? dialogError;
+    var sending = false;
+
+    final sentEmail = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(ctx.tr('Şifre Sıfırlama')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                ctx.tr(
+                  'E-posta adresini yaz; sana şifre sıfırlama bağlantısı gönderelim.',
+                ),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.inkSecondary(ctx),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const Key('auth-reset-email-input'),
+                initialValue: resetEmail,
+                keyboardType: TextInputType.emailAddress,
+                onChanged: (value) => resetEmail = value,
+                decoration: InputDecoration(
+                  labelText: ctx.tr('E-posta'),
+                  prefixIcon: const Icon(Icons.mail_outline),
+                  errorText: dialogError != null ? ctx.tr(dialogError!) : null,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(ctx),
+              child: Text(ctx.tr('Vazgeç')),
+            ),
+            FilledButton(
+              key: const Key('auth-reset-submit'),
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final email = resetEmail.trim();
+                      if (email.isEmpty ||
+                          !email.contains('@') ||
+                          !email.contains('.')) {
+                        setLocal(
+                          () => dialogError = 'Geçerli bir e-posta adresi girin.',
+                        );
+                        return;
+                      }
+                      setLocal(() {
+                        sending = true;
+                        dialogError = null;
+                      });
+                      try {
+                        if (widget.onResetPassword != null) {
+                          await widget.onResetPassword!(email);
+                        } else {
+                          await FirebaseAuth.instance.sendPasswordResetEmail(
+                            email: email,
+                          );
+                        }
+                        if (ctx.mounted) {
+                          Navigator.pop(ctx, email);
+                        }
+                      } on FirebaseAuthException catch (error) {
+                        if (ctx.mounted) {
+                          setLocal(() {
+                            sending = false;
+                            dialogError = firebaseAuthErrorMessage(error);
+                          });
+                        }
+                      } catch (_) {
+                        if (ctx.mounted) {
+                          setLocal(() {
+                            sending = false;
+                            dialogError =
+                                'İşlem tamamlanamadı. Lütfen tekrar deneyin.';
+                          });
+                        }
+                      }
+                    },
+              child: sending
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(ctx.tr('Sıfırlama Linki Gönder')),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (sentEmail != null && mounted) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+              'Şifre sıfırlama bağlantısı e-posta adresine gönderildi.',
+            ),
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _submit() async {
@@ -357,6 +480,28 @@ class _AuthPageState extends State<AuthPage> {
                               return null;
                             },
                           ),
+                          if (!_isRegistering) ...[
+                            const SizedBox(height: 6),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                key: const Key('auth-forgot-password'),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : _showForgotPasswordDialog,
+                                child: Text(context.tr('Şifremi unuttum?')),
+                              ),
+                            ),
+                          ],
                           if (_isRegistering) ...[
                             const SizedBox(height: 14),
                             Material(

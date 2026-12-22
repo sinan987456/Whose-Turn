@@ -659,6 +659,10 @@ class AppController extends ChangeNotifier {
     );
   }
 
+  Future<void> sendPasswordResetEmail(String email) async {
+    await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
+  }
+
   Future<void> registerWithEmail(
     String email,
     String password, {

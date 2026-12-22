@@ -520,4 +520,35 @@ void main() {
     expect(sinan.performanceRatingCount, 1);
     expect(sinan.performanceRatings.first.comment, 'Çok düzenli çalışıyor');
   });
+
+  testWidgets('forgot password dialog sends trimmed email to onResetPassword', (
+    WidgetTester tester,
+  ) async {
+    String? resetEmail;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthPage(
+          onSignIn: (_, _) async {},
+          onRegister: (_, _) async {},
+          onResetPassword: (email) async {
+            resetEmail = email;
+          },
+        ),
+      ),
+    );
+
+    await tester.enterText(
+      find.byKey(const Key('auth-email')),
+      '  emre@example.com  ',
+    );
+    await tester.tap(find.byKey(const Key('auth-forgot-password')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('auth-reset-email-input')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('auth-reset-submit')));
+    await tester.pumpAndSettle();
+
+    expect(resetEmail, 'emre@example.com');
+  });
 }
