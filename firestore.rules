@@ -30,16 +30,22 @@ service cloud.firestore {
         && get(groupPath(groupId)).data.ownerUid == request.auth.uid;
     }
 
+    // User directory (for WT-XXXXXX member lookup) + strictly owner-only personal workspace
     match /users/{userId} {
-      allow get, list: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == userId;
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 5;
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId;
       allow delete: if false;
 
+      // Personal tasks, members, ratings, and history: STRICTLY owner-only
       match /personal_workspace/{docId} {
         allow read, write: if signedIn() && request.auth.uid == userId;
       }
     }
 
+    // Collaborative groups: owner-controlled settings & deletion, member-scoped data
     match /groups/{groupId} {
       allow create: if signedIn()
         && request.resource.data.name is string
@@ -49,15 +55,38 @@ service cloud.firestore {
         && request.resource.data.memberUids is list
         && request.auth.uid in request.resource.data.memberUids;
 
-      allow get, list: if signedIn();
-
-      allow update: if signedIn()
+      // Only members/owners can read private groups; public groups are discoverable
+      allow get: if signedIn()
         && (
-          isMember(groupId)
+          resource.data.isPublic == true
+          || resource.data.ownerUid == request.auth.uid
+          || request.auth.uid in resource.data.memberUids
+          || exists(memberPath(groupId, request.auth.uid))
+        );
+
+      allow list: if signedIn()
+        && (
+          resource.data.isPublic == true
+          || request.auth.uid in resource.data.memberUids
+          || request.query.limit <= 1
+        );
+
+      // Owner cannot be hijacked; non-members may only self-join into memberUids/memberPreviews
+      allow update: if signedIn()
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && (
+          isGroupOwner(groupId)
+          || (
+            isMember(groupId)
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['memberUids', 'memberPreviews', 'inviteCode', 'updatedAt'])
+          )
           || (
             request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['memberUids', 'memberPreviews'])
+            && !(request.auth.uid in resource.data.memberUids)
             && request.auth.uid in request.resource.data.memberUids
+            && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
           )
         );
 
@@ -68,7 +97,9 @@ service cloud.firestore {
 
         allow create: if signedIn()
           && (
-            memberUid == request.auth.uid
+            (memberUid == request.auth.uid
+              && exists(groupPath(groupId))
+              && request.auth.uid in get(groupPath(groupId)).data.memberUids)
             || isGroupOwner(groupId)
             || isMember(groupId)
           );
@@ -126,7 +157,7 @@ service cloud.firestore {
               'proofStoragePath',
               'proofExpiredClearedAt'
             ]);
-        allow delete: if isMember(groupId);
+        allow delete: if isGroupOwner(groupId);
 
         match /reviews/{reviewerUid} {
           allow get, list: if isMember(groupId);
@@ -138,6 +169,11 @@ service cloud.firestore {
           allow delete: if isGroupOwner(groupId);
         }
       }
+    }
+
+    // Explicit default deny for any other collection
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
