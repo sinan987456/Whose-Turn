@@ -22,6 +22,12 @@ jobs:
           flutter-version: '3.47.6'
           cache: true
 
+      - name: Prepare placeholder Firebase options for CI
+        run: |
+          if [ ! -f lib/firebase_options.dart ]; then
+            cp lib/firebase_options.example.dart lib/firebase_options.dart
+          fi
+
       - name: Install dependencies
         run: flutter pub get
 

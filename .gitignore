@@ -46,3 +46,15 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Secrets, Firebase config, and Android release signing keys (never commit)
+.env
+.env.*
+lib/firebase_options.dart
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+android/key.properties
+android/app/*.jks
+*.jks
+*.keystore
+*.p12
