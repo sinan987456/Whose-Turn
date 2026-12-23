@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_localization.dart';
 import 'app_theme.dart';
+import 'kvkk_privacy_sheet.dart';
 
 typedef EmailPasswordAction = Future<void> Function(
   String email,
@@ -229,9 +232,13 @@ class _AuthPageState extends State<AuthPage> {
           email,
           _passwordController.text,
         );
+        unawaited(recordKvkkConsentAccepted());
       } else {
         final action = _isRegistering ? widget.onRegister : widget.onSignIn;
         await action(email, _passwordController.text);
+        if (_isRegistering) {
+          unawaited(recordKvkkConsentAccepted());
+        }
       }
     } on FirebaseAuthException catch (error) {
       if (mounted) {
@@ -542,6 +549,30 @@ class _AuthPageState extends State<AuthPage> {
                                       height: 1.35,
                                     ),
                                   ),
+                                ),
+                              ),
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                key: const Key('auth-kvkk-read-more'),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: () => showKvkkNoticeDialog(context),
+                                icon: const Icon(
+                                  Icons.verified_user_outlined,
+                                  size: 15,
+                                ),
+                                label: Text(
+                                  context.tr('KVKK Aydınlatma Metnini Oku'),
+                                  style: const TextStyle(fontSize: 12),
                                 ),
                               ),
                             ),

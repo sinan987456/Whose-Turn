@@ -19,6 +19,7 @@ import 'group_service.dart';
 import 'group_sync_service.dart';
 import 'group_workspace.dart';
 import 'groups.dart';
+import 'kvkk_privacy_sheet.dart';
 import 'models/chore_models.dart';
 import 'notifications_sheet.dart';
 import 'onboarding_page.dart';
@@ -1536,6 +1537,33 @@ class _HomePageState extends State<HomePage> {
               onTap: () {
                 Navigator.pop(context);
                 _showChangePasswordDialog();
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.privacy_tip_outlined),
+              title: Text(context.tr('KVKK & Veri Gizliliği')),
+              subtitle: Text(
+                context.tr('AI anonimleştirme önizlemesi ve JSON veri dışa aktarımı'),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                final efforts = _ctrl.memberEffortTotals();
+                final myEffort = efforts[_primaryUserName] ?? 0;
+                final myCompleted = _history
+                    .where((h) => h.member == _primaryUserName)
+                    .length;
+                showKvkkPrivacySheet(
+                  this.context,
+                  displayName: _primaryUserName,
+                  email: _user?.email ?? '',
+                  userCode: _myUserCode,
+                  completedTasks: myCompleted,
+                  totalEffort: myEffort,
+                  activeTaskTitles: _tasks.map((t) => t.title).toList(),
+                  onDeleteAccount: _confirmDeleteAccount,
+                );
               },
             ),
             const Divider(height: 1),

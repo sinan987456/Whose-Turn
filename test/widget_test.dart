@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sira_kimde/app_theme.dart';
 import 'package:sira_kimde/authentication.dart';
 import 'package:sira_kimde/group_service.dart';
+import 'package:sira_kimde/kvkk_privacy_sheet.dart';
 import 'package:sira_kimde/main.dart';
 import 'package:sira_kimde/state/app_controller.dart';
 import 'package:sira_kimde/superapp_widgets.dart';
@@ -572,5 +573,22 @@ void main() {
     expect(recurring.dueDate, startDue.add(const Duration(days: 7)));
     expect(controller.currentStreakDays(), greaterThanOrEqualTo(1));
     expect(controller.weeklyCompletedCount(), 1);
+  });
+
+  test('buildKvkkDataExportJson produces KVKK Article 11 export with AI masking metadata', () {
+    final jsonText = buildKvkkDataExportJson(
+      displayName: 'Emre',
+      email: 'emre@example.com',
+      userCode: 'WT-ABC123',
+      completedTasks: 4,
+      totalEffort: 12,
+      activeTaskTitles: const ['Fırın temizliği'],
+    );
+
+    expect(jsonText, contains('6698 Sayılı KVKK'));
+    expect(jsonText, contains('WT-ABC123'));
+    expect(jsonText, contains('"realNameSentToAiApi": false'));
+    expect(jsonText, contains('"proofPhotoRetentionDays": 7'));
+    expect(jsonText, contains('Fırın temizliği'));
   });
 }
