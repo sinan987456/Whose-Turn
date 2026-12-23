@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-22
 - **Team:** T01 (Whose Turn / Sıra Kimde?)
-- **Resulting Commit:** `b818f97`
+- **Resulting Commit:** [`b818f97`](https://github.com/sinan987456/Whose-Turn/commit/b818f97)
 
 ## Prompt Given to AI
 > "Add a teammate performance rating system where members rate each other's performance (1-5 stars, tags, comments) visible on their profiles, and rank high-rated, skill-relevant teammates and open projects higher via an AI recommendation engine."

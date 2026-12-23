@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-22
 - **Team:** T01 (Whose Turn / Sıra Kimde?)
-- **Resulting Commit:** `220ce5c`
+- **Resulting Commits:** [`220ce5c`](https://github.com/sinan987456/Whose-Turn/commit/220ce5c), [`c7b459a`](https://github.com/sinan987456/Whose-Turn/commit/c7b459a)
 
 ## Prompt Given to AI
 > "Audit our Firestore and Storage security rules so users cannot access each other's private data, enforce owner-based and member-scoped rules, and deploy them to our Firebase project whose-turn-90bfc."

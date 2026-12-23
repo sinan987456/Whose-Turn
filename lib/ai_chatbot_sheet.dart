@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ai_chatbot_service.dart';
+import 'ai_eval_sheet.dart';
 import 'app_localization.dart';
 import 'app_theme.dart';
 import 'group_sync_service.dart';
@@ -14,6 +15,7 @@ class _ChatBubble {
     this.retrievedSources = const <String>[],
     this.sourceLabel = '',
     this.suggestedAction = ChatbotSuggestedAction.none,
+    this.feedbackVote,
   });
 
   final bool isUser;
@@ -22,6 +24,17 @@ class _ChatBubble {
   final List<String> retrievedSources;
   final String sourceLabel;
   final ChatbotSuggestedAction suggestedAction;
+  final bool? feedbackVote;
+
+  _ChatBubble copyWith({bool? feedbackVote}) => _ChatBubble(
+    isUser: isUser,
+    text: text,
+    usedTools: usedTools,
+    retrievedSources: retrievedSources,
+    sourceLabel: sourceLabel,
+    suggestedAction: suggestedAction,
+    feedbackVote: feedbackVote,
+  );
 }
 
 Future<void> showAiChatbotSheet(
@@ -267,6 +280,12 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                       ),
                     ),
                     IconButton(
+                      key: const Key('ai-eval-btn'),
+                      tooltip: context.tr('AI Eval (30 Soru)'),
+                      onPressed: () => showAiEvalSheet(context),
+                      icon: const Icon(Icons.fact_check_outlined, size: 20),
+                    ),
+                    IconButton(
                       tooltip: context.tr('Sohbeti Temizle'),
                       onPressed: _sending ? null : _clearChat,
                       icon: const Icon(Icons.delete_sweep_rounded, size: 21),
@@ -315,7 +334,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                   controller: _scrollCtrl,
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                   itemCount: _messages.length,
-                  itemBuilder: (_, index) => _buildBubble(_messages[index]),
+                  itemBuilder: (_, index) => _buildBubble(index, _messages[index]),
                 ),
               ),
               if (_sending)
@@ -365,8 +384,43 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
     );
   }
 
-  Widget _buildBubble(_ChatBubble msg) {
+  void _voteFeedback(int index, bool helpful) {
+    if (index <= 0 || index >= _messages.length) return;
+    setState(() {
+      _messages[index] = _messages[index].copyWith(feedbackVote: helpful);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          helpful
+              ? context.tr('Geri bildirim kaydedildi: Adil ve faydalı.')
+              : context.tr('Geri bildirim kaydedildi: P3 iyileştirmesi için not alındı.'),
+        ),
+        duration: const Duration(seconds: 1),
+      ),
+    );
+  }
+
+  List<String> _followUpsFor(_ChatBubble msg) {
+    if (msg.usedTools.contains('get_workload_summary')) {
+      return const ['Haftalık adil plan çıkar', 'En az yük kimde?'];
+    }
+    if (msg.usedTools.contains('suggest_next_assignee')) {
+      return const ['Peki ikinci sırada kim var?', 'Grup denge skoru kaç?'];
+    }
+    if (msg.usedTools.contains('plan_weekly_schedule')) {
+      return const ['Kuyrukta dengesizlik var mı?', 'Şüpheli spam puan var mı?'];
+    }
+    if (msg.usedTools.contains('check_rating_bias')) {
+      return const ['24 saat puanlanmayan görev nasıl işlenir?', 'En yüksek performans puanı kimde?'];
+    }
+    return const <String>[];
+  }
+
+  Widget _buildBubble(int index, _ChatBubble msg) {
     final isUser = msg.isUser;
+    final isLatestBot = !isUser && index > 0 && index == _messages.length - 1;
+    final followUps = isLatestBot ? _followUpsFor(msg) : const <String>[];
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -491,6 +545,40 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                       ),
                     ),
                   ),
+                  if (index > 0) ...[
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _voteFeedback(index, true),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        child: Icon(
+                          msg.feedbackVote == true
+                              ? Icons.thumb_up_rounded
+                              : Icons.thumb_up_outlined,
+                          size: 14,
+                          color: msg.feedbackVote == true
+                              ? AppColors.secondary
+                              : AppColors.inkMuted(context),
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _voteFeedback(index, false),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        child: Icon(
+                          msg.feedbackVote == false
+                              ? Icons.thumb_down_rounded
+                              : Icons.thumb_down_outlined,
+                          size: 14,
+                          color: msg.feedbackVote == false
+                              ? AppColors.danger
+                              : AppColors.inkMuted(context),
+                        ),
+                      ),
+                    ),
+                  ],
                   InkWell(
                     borderRadius: BorderRadius.circular(8),
                     onTap: () {
@@ -511,6 +599,22 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                       ),
                     ),
                   ),
+                ],
+              ),
+            ],
+            if (followUps.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final q in followUps)
+                    ActionChip(
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      label: Text(q, style: const TextStyle(fontSize: 11.5)),
+                      onPressed: _sending ? null : () => _send(q),
+                    ),
                 ],
               ),
             ],

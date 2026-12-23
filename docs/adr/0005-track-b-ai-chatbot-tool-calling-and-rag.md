@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-22
 - **Team:** T01 (Whose Turn / Sıra Kimde?)
-- **Resulting Commits:** `b818f97`, `070e718`
+- **Resulting Commits:** [`b818f97`](https://github.com/sinan987456/Whose-Turn/commit/b818f97), [`070e718`](https://github.com/sinan987456/Whose-Turn/commit/070e718), [`5505ef7`](https://github.com/sinan987456/Whose-Turn/commit/5505ef7)
 
 ## Prompt Given to AI
 > "Build a Track B Generative AI chatbot inside our Flutter Whose Turn app that uses Gemini Function Calling (tool-calling) and RAG over our task difficulty guide, fairness/KVKK policies, and live group workload/history, with multi-turn memory and an offline deterministic fallback."
@@ -21,4 +21,4 @@ P2 requires the deep AI track (Track B — RAG / tool-calling) to run directly i
 - **Reason for Rejection:** Duplicating entry points cluttered the Home screen, and robot/sparkle/emoji badges made the app look overly "AI-generated" rather than a polished consumer product. We removed the duplicate grid cards (commit `6871608`) and replaced them with a single bottom-right circular chat button (`Icons.chat_bubble_outline_rounded`) and clean Material icons.
 
 ## Consequences
-- Every answer is grounded in live workspace state and policy documents, passing **25/25 (100%)** on our automated Track B evaluation suite (`test/ai_chatbot_eval_test.dart`, `docs/eval/track_b_eval_set.md`).
+- Every answer is grounded in live workspace state and policy documents, passing **30/30 (100%)** on our automated Track B evaluation suite (`lib/ai_eval_runner.dart`, `test/ai_chatbot_eval_test.dart`, `docs/eval/track_b_eval_set.md`) and runnable live inside the app via `lib/ai_eval_sheet.dart`.
