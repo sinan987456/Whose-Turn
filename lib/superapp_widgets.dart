@@ -44,7 +44,7 @@ class SuperAppHeader extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: dark
             ? const LinearGradient(
-                colors: [Color(0xFF090D16), Color(0xFF111827)],
+                colors: [Color(0xFF83113B), Color(0xFFB51652)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               )
@@ -214,14 +214,21 @@ class SuperAppHeader extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  height: 46,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     color: dark ? AppColors.darkSurface : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: dark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
-                    ),
+                    borderRadius: BorderRadius.circular(24),
+                    border: dark
+                        ? Border.all(color: AppColors.darkBorder)
+                        : null,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: dark ? .28 : .12),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
                   child: Row(
                     children: [
@@ -588,9 +595,8 @@ class SuperAppQuickGrid extends StatelessWidget {
 
   Widget _buildTile(BuildContext context, SuperAppQuickAction item) {
     final dark = isDarkMode(context);
-    final iconColor = dark ? const Color(0xFFCBD5E1) : AppColors.navy;
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(18),
       onTap: item.onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
@@ -601,15 +607,30 @@ class SuperAppQuickGrid extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: 60,
+                  height: 60,
                   decoration: BoxDecoration(
                     color: AppColors.card(context),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: AppColors.stroke(context)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: dark ? .24 : .06),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: Center(
-                    child: Icon(item.icon, color: iconColor, size: 22),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: item.color.withValues(alpha: dark ? .22 : .14),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Icon(item.icon, color: item.color, size: 23),
+                    ),
                   ),
                 ),
                 if (item.badgeCount != null && item.badgeCount! > 0)
@@ -622,7 +643,7 @@ class SuperAppQuickGrid extends StatelessWidget {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.primary,
+                        color: AppColors.magenta,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color: AppColors.card(context),
@@ -634,7 +655,7 @@ class SuperAppQuickGrid extends StatelessWidget {
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 10,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
                     ),
@@ -650,7 +671,7 @@ class SuperAppQuickGrid extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11.5,
                 height: 1.15,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 color: AppColors.ink(context),
                 letterSpacing: -0.1,
               ),
@@ -688,7 +709,15 @@ class SuperAppBottomNav extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.card(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border(top: BorderSide(color: AppColors.stroke(context))),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? .35 : .08),
+            blurRadius: 20,
+            offset: const Offset(0, -4),
+          ),
+        ],
       ),
       padding: EdgeInsets.fromLTRB(8, 8, 8, bottomPad > 0 ? bottomPad : 10),
       child: SizedBox(
@@ -697,14 +726,14 @@ class SuperAppBottomNav extends StatelessWidget {
           children: [
             _navItem(
               context: context,
-              icon: Icons.home_outlined,
+              icon: Icons.home_rounded,
               label: 'Ana Sayfa',
               selected: currentTab == 0,
               onTap: () => onSelectTab(0),
             ),
             _navItem(
               context: context,
-              icon: Icons.groups_outlined,
+              icon: Icons.groups_rounded,
               label: 'Ekip',
               selected: currentTab == 2,
               onTap: () => onSelectTab(2),
@@ -712,21 +741,35 @@ class SuperAppBottomNav extends StatelessWidget {
             Expanded(
               child: Center(
                 heightFactor: 1,
-                child: Tooltip(
-                  message: centerTooltip,
-                  child: GestureDetector(
-                    onTap: onCenterAction,
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: dark ? const Color(0xFF4F46E5) : AppColors.navy,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        Icons.add_rounded,
-                        color: Colors.white,
-                        size: 26,
+                child: Transform.translate(
+                  offset: const Offset(0, -14),
+                  child: Tooltip(
+                    message: centerTooltip,
+                    child: GestureDetector(
+                      onTap: onCenterAction,
+                      child: Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          gradient: AppColors.magentaGradient,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.card(context),
+                            width: 3.5,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.magenta.withValues(alpha: .36),
+                              blurRadius: 14,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.add_rounded,
+                          color: Colors.white,
+                          size: 31,
+                        ),
                       ),
                     ),
                   ),
@@ -742,7 +785,7 @@ class SuperAppBottomNav extends StatelessWidget {
             ),
             _navItem(
               context: context,
-              icon: Icons.workspaces_outlined,
+              icon: Icons.explore_rounded,
               label: 'Gruplar',
               selected: currentTab == 4,
               onTap: () => onSelectTab(4),
