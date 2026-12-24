@@ -125,7 +125,7 @@ class _AnalyticsDashboardSheetState extends State<_AnalyticsDashboardSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          context.tr('Adalet & İş Yükü Analitiği'),
+                          context.tr('İş Yükü Dağılımı'),
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w900,

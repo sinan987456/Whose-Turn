@@ -84,7 +84,7 @@ class _AiEvalSheetState extends State<_AiEvalSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          context.tr('Track B AI Değerlendirme'),
+                          context.tr('Asistan Doğrulama Testi'),
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w900,
@@ -92,9 +92,7 @@ class _AiEvalSheetState extends State<_AiEvalSheet> {
                           ),
                         ),
                         Text(
-                          context.tr(
-                            '30 soruluk Tool-Calling + Mini-RAG canlı testi',
-                          ),
+                          context.tr('30 soruluk otomatik doğrulama seti'),
                           style: TextStyle(
                             fontSize: 11.5,
                             color: AppColors.inkSecondary(context),

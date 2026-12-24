@@ -259,7 +259,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            context.tr('AI Adalet Asistanı'),
+                            context.tr('Asistan'),
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w900,
@@ -268,8 +268,8 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                           ),
                           Text(
                             _effectiveApiKey.isNotEmpty
-                                ? '${widget.contextData.workspaceName} · Gemini Canlı'
-                                : '${widget.contextData.workspaceName} · Yerel Mod',
+                                ? '${widget.contextData.workspaceName} · Çevrimiçi'
+                                : '${widget.contextData.workspaceName} · Standart',
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
@@ -281,7 +281,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
                     ),
                     IconButton(
                       key: const Key('ai-eval-btn'),
-                      tooltip: context.tr('AI Eval (30 Soru)'),
+                      tooltip: context.tr('Doğrulama Testi'),
                       onPressed: () => showAiEvalSheet(context),
                       icon: const Icon(Icons.fact_check_outlined, size: 20),
                     ),
@@ -391,11 +391,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          helpful
-              ? context.tr('Geri bildirim kaydedildi: Adil ve faydalı.')
-              : context.tr('Geri bildirim kaydedildi: P3 iyileştirmesi için not alındı.'),
-        ),
+        content: Text(context.tr('Geri bildirimin kaydedildi.')),
         duration: const Duration(seconds: 1),
       ),
     );

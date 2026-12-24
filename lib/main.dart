@@ -1141,7 +1141,7 @@ class _HomePageState extends State<HomePage> {
           ),
           floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           floatingActionButton: Tooltip(
-            message: context.tr('AI Asistan'),
+            message: context.tr('Asistan'),
             child: Container(
               key: const Key('ai-chatbot-fab'),
               width: 58,
@@ -1547,7 +1547,7 @@ class _HomePageState extends State<HomePage> {
               leading: const Icon(Icons.privacy_tip_outlined),
               title: Text(context.tr('KVKK & Veri Gizliliği')),
               subtitle: Text(
-                context.tr('AI anonimleştirme önizlemesi ve JSON veri dışa aktarımı'),
+                context.tr('Veri gizliliği, maskeleme ve dışa aktarım'),
               ),
               onTap: () {
                 Navigator.pop(context);
@@ -1695,41 +1695,41 @@ class _HomePageState extends State<HomePage> {
           })
         >[
           (
-            title: 'Ev & Mutfak Paketi',
-            subtitle: 'Bulaşık, çöp, ocak/tezgah ve ortak alışveriş sırası',
-            icon: Icons.home_work_rounded,
+            title: 'Ev Düzeni',
+            subtitle: 'Bulaşık, çöp, mutfak ve ortak alışveriş',
+            icon: Icons.home_outlined,
             color: AppColors.magenta,
             items: [
               (title: 'Çöpü çıkar', category: 'Ev İşi'),
-              (title: 'Mutfak tezgahı & ocak temizliği', category: 'Ev İşi'),
-              (title: 'Market & eksik alışverişi', category: 'Alışveriş'),
-              (title: 'Banyo & lavabo düzeni', category: 'Ev İşi'),
+              (title: 'Mutfak ve tezgah temizliği', category: 'Ev İşi'),
+              (title: 'Market alışverişi', category: 'Alışveriş'),
+              (title: 'Banyo temizliği', category: 'Ev İşi'),
             ],
           ),
           (
-            title: 'Yazılım & Ders Projesi Paketi',
-            subtitle: 'PR inceleme, dokümantasyon, test ve demo hazırlığı',
+            title: 'Proje Ekibi',
+            subtitle: 'Kod inceleme, rapor, test ve sunum',
             icon: Icons.code_rounded,
             color: AppColors.cobalt,
             items: [
-              (title: 'PR inceleme ve kod kontrolü', category: 'Proje'),
+              (title: 'Kod inceleme', category: 'Proje'),
               (
-                title: 'Haftalık sprint & rapor güncellemesi',
+                title: 'Haftalık rapor güncellemesi',
                 category: 'Proje',
               ),
-              (title: 'Test & hata kontrolü', category: 'Proje'),
-              (title: 'Sunum ve demo hazırlığı', category: 'Proje'),
+              (title: 'Test ve hata kontrolü', category: 'Proje'),
+              (title: 'Sunum hazırlığı', category: 'Proje'),
             ],
           ),
           (
-            title: 'Hafta Sonu Derin Temizlik',
-            subtitle: 'Buzdolabı, fırın, süpürme ve detaylı ortak alan bakımı',
-            icon: Icons.cleaning_services_rounded,
+            title: 'Hafta Sonu Bakımı',
+            subtitle: 'Buzdolabı, fırın ve genel temizlik',
+            icon: Icons.cleaning_services_outlined,
             color: AppColors.secondary,
             items: [
-              (title: 'Buzdolabı içi temizliği', category: 'Ev İşi'),
-              (title: 'Fırın & aspiratör temizliği', category: 'Ev İşi'),
-              (title: 'Tüm odaları süpür ve sil', category: 'Ev İşi'),
+              (title: 'Buzdolabı temizliği', category: 'Ev İşi'),
+              (title: 'Fırın temizliği', category: 'Ev İşi'),
+              (title: 'Ev süpürme ve silme', category: 'Ev İşi'),
             ],
           ),
         ];
@@ -1760,7 +1760,7 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: 14),
               Text(
-                context.tr('Hazır Görev Paketleri'),
+                context.tr('Hazır Görev Listeleri'),
                 style: TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w900,
@@ -1770,7 +1770,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 4),
               Text(
                 context.tr(
-                  'Her görev başlığına göre otomatik 1-5 efor seviyesi atanır ve sıraya dağıtılır.',
+                  'Seçtiğin listedeki görevler zorluk puanına göre sıraya eklenir.',
                 ),
                 style: TextStyle(
                   fontSize: 12.5,
@@ -2321,20 +2321,24 @@ class _HomePageState extends State<HomePage> {
     final dark = isDarkMode(context);
     final quickActions = <SuperAppQuickAction>[
       SuperAppQuickAction(
-        label: 'Şablonlar',
-        icon: Icons.layers_outlined,
+        label: 'Hazır Listeler',
+        icon: Icons.playlist_add_rounded,
         color: AppColors.magenta,
         onTap: _showTemplatePacksSheet,
       ),
       SuperAppQuickAction(
-        label: 'Adalet',
-        icon: Icons.balance_rounded,
+        label: 'Dağılım',
+        icon: Icons.bar_chart_rounded,
         color: AppColors.cobalt,
-        onTap: _showFairnessInsightsSheet,
+        onTap: () => showAnalyticsDashboardSheet(
+          context,
+          controller: _ctrl,
+          workspaceName: context.tr('Kişisel Çalışma Alanı'),
+        ),
       ),
       SuperAppQuickAction(
         label: 'Sıramdakiler',
-        icon: Icons.assignment_turned_in_rounded,
+        icon: Icons.assignment_turned_in_outlined,
         color: const Color(0xFFEA580C),
         badgeCount: myWaitingTasks.length,
         onTap: () => setState(() {
@@ -2423,7 +2427,7 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height: 14),
         SuperAppPromoCarousel(slides: slides),
         const SizedBox(height: 18),
-        SuperAppQuickGrid(title: 'Hızlı Araçlar', actions: quickActions),
+        SuperAppQuickGrid(title: 'Kısayollar', actions: quickActions),
         if (_members.isNotEmpty) ...[
           const SizedBox(height: 18),
           Padding(
@@ -4820,8 +4824,8 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'AI Önerisi: ${effortDifficultyLabel(_effortPoints)} ($_effortPoints/5)'
-                        '${widget.suggestedMember != null ? ' · Adil aday: ${widget.suggestedMember}' : ''}',
+                        'Önerilen zorluk: ${effortDifficultyLabel(_effortPoints)} ($_effortPoints/5)'
+                        '${widget.suggestedMember != null ? ' · Uygun kişi: ${widget.suggestedMember}' : ''}',
                         style: const TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,

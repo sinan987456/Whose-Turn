@@ -874,7 +874,7 @@ class _GroupsPageState extends State<GroupsPage> {
                   Expanded(
                     child: Text(
                       context.tr(
-                        'AI Önerilen Projeler · Ekip puanı ve beceri uyumuna göre sıralandı',
+                        'Önerilen Projeler · Puan ve beceri uyumuna göre',
                       ),
                       style: TextStyle(
                         fontSize: 12,

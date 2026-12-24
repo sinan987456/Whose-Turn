@@ -301,7 +301,7 @@ class _KvkkPrivacySheetState extends State<_KvkkPrivacySheet> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        context.tr('Canlı AI Anonimleştirme Önizlemesi'),
+                        context.tr('Veri Maskeleme Önizlemesi'),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,

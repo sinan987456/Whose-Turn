@@ -86,7 +86,7 @@ class _WeeklyReportSheet extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          context.tr('Haftalık Adalet Raporu'),
+                          context.tr('Haftalık Özet'),
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
@@ -264,7 +264,7 @@ class _WeeklyReportSheet extends StatelessWidget {
                     );
                   },
                   icon: const Icon(Icons.table_chart_outlined, size: 17),
-                  label: Text(context.tr('Denetim Geçmişini CSV Kopyala')),
+                  label: Text(context.tr('Geçmişi CSV Kopyala')),
                 ),
               ),
             ],
