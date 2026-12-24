@@ -45,51 +45,51 @@ bool isDarkMode(BuildContext context) =>
 class AppColors {
   AppColors._();
 
-  // Light surface tokens
-  static const Color background = Color(0xFFF6F7FB);
+  // Light surface tokens (Slate / Executive)
+  static const Color background = Color(0xFFF8FAFC);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceMuted = Color(0xFFF0F2F7);
-  static const Color border = Color(0xFFE6E9F2);
+  static const Color surfaceMuted = Color(0xFFF1F5F9);
+  static const Color border = Color(0xFFE2E8F0);
 
-  // Dark surface tokens
-  static const Color darkBackground = Color(0xFF0B0F1A);
-  static const Color darkSurface = Color(0xFF151B2E);
-  static const Color darkSurfaceMuted = Color(0xFF1E2640);
-  static const Color darkBorder = Color(0xFF283252);
+  // Dark surface tokens (Obsidian Slate)
+  static const Color darkBackground = Color(0xFF090D16);
+  static const Color darkSurface = Color(0xFF111827);
+  static const Color darkSurfaceMuted = Color(0xFF1E293B);
+  static const Color darkBorder = Color(0xFF263244);
 
-  // Civic super-app palette
-  static const Color magenta = Color(0xFFD61A5E);
-  static const Color magentaDark = Color(0xFFA60F49);
-  static const Color magentaSoft = Color(0xFFFCE7F0);
+  // Executive Slate & Deep Indigo palette
+  static const Color magenta = Color(0xFF3730A3);
+  static const Color magentaDark = Color(0xFF1E1B4B);
+  static const Color magentaSoft = Color(0xFFEEF2FF);
 
-  static const Color navy = Color(0xFF0F2350);
-  static const Color cobalt = Color(0xFF1D4ED8);
-  static const Color turquoise = Color(0xFF00B4D8);
-  static const Color turquoiseDark = Color(0xFF0088A9);
+  static const Color navy = Color(0xFF0F172A);
+  static const Color cobalt = Color(0xFF2563EB);
+  static const Color turquoise = Color(0xFF4338CA);
+  static const Color turquoiseDark = Color(0xFF312E81);
 
   static const Color primary = magenta;
   static const Color primaryDark = magentaDark;
   static const Color primarySoft = magentaSoft;
 
-  static const Color secondary = Color(0xFF0D9488);
-  static const Color secondarySoft = Color(0xFFE6F8F5);
+  static const Color secondary = Color(0xFF0F766E);
+  static const Color secondarySoft = Color(0xFFF0FDFA);
 
-  static const Color coral = Color(0xFFEA4C60);
-  static const Color coralSoft = Color(0xFFFFECEF);
+  static const Color coral = Color(0xFFBE123C);
+  static const Color coralSoft = Color(0xFFFFF1F2);
 
-  static const Color violet = Color(0xFF6D28D9);
-  static const Color violetSoft = Color(0xFFF2ECFF);
+  static const Color violet = Color(0xFF4338CA);
+  static const Color violetSoft = Color(0xFFEEF2FF);
 
-  static const Color warning = Color(0xFFF59E0B);
-  static const Color warningSoft = Color(0xFFFFF5DF);
+  static const Color warning = Color(0xFFB45309);
+  static const Color warningSoft = Color(0xFFFFFBEB);
 
-  static const Color danger = Color(0xFFDC2626);
-  static const Color dangerSoft = Color(0xFFFEECEC);
+  static const Color danger = Color(0xFFB91C1C);
+  static const Color dangerSoft = Color(0xFFFEF2F2);
 
   // Light ink tokens
-  static const Color textPrimary = Color(0xFF111827);
-  static const Color textSecondary = Color(0xFF4B5563);
-  static const Color textMuted = Color(0xFF6B7280);
+  static const Color textPrimary = Color(0xFF0F172A);
+  static const Color textSecondary = Color(0xFF475569);
+  static const Color textMuted = Color(0xFF64748B);
 
   // Dark ink tokens
   static const Color darkTextPrimary = Color(0xFFF8FAFC);
@@ -119,46 +119,46 @@ class AppColors {
       isDarkMode(context) ? darkTextMuted : textMuted;
 
   static Color primarySurface(BuildContext context) =>
-      isDarkMode(context) ? magenta.withValues(alpha: .2) : primarySoft;
+      isDarkMode(context) ? const Color(0xFF312E81).withValues(alpha: .45) : primarySoft;
 
   static Color secondarySurface(BuildContext context) =>
-      isDarkMode(context) ? secondary.withValues(alpha: .2) : secondarySoft;
+      isDarkMode(context) ? secondary.withValues(alpha: .22) : secondarySoft;
 
   static Color warningSurface(BuildContext context) =>
-      isDarkMode(context) ? warning.withValues(alpha: .18) : warningSoft;
+      isDarkMode(context) ? warning.withValues(alpha: .22) : warningSoft;
 
   static const LinearGradient magentaGradient = LinearGradient(
-    colors: [Color(0xFFC21252), Color(0xFFE2246C)],
+    colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient heroGradient = LinearGradient(
-    colors: [Color(0xFF11265C), Color(0xFF1E40AF)],
+    colors: [Color(0xFF0F172A), Color(0xFF312E81)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient mintGradient = LinearGradient(
-    colors: [Color(0xFF0D9488), Color(0xFF00B4D8)],
+    colors: [Color(0xFF134E4A), Color(0xFF0F766E)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient coralGradient = LinearGradient(
-    colors: [Color(0xFFE11D48), Color(0xFFFB7185)],
+    colors: [Color(0xFF1E293B), Color(0xFF334155)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient violetGradient = LinearGradient(
-    colors: [Color(0xFF5B21B6), Color(0xFF8B5CF6)],
+    colors: [Color(0xFF1E1B4B), Color(0xFF3730A3)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient amberGradient = LinearGradient(
-    colors: [Color(0xFFD97706), Color(0xFFF59E0B)],
+    colors: [Color(0xFF334155), Color(0xFF475569)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -298,23 +298,23 @@ ThemeData buildAppTheme() {
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: AppColors.border, width: 1),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.magenta,
+        backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
         elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         textStyle: const TextStyle(
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           fontSize: 13.5,
           letterSpacing: -0.1,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(10),
         ),
       ),
     ),
@@ -322,46 +322,46 @@ ThemeData buildAppTheme() {
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.textPrimary,
         backgroundColor: AppColors.surface,
-        side: const BorderSide(color: AppColors.border, width: 1.3),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+        side: const BorderSide(color: AppColors.border, width: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(10),
         ),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: AppColors.magenta,
-        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+        foregroundColor: AppColors.primary,
+        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
         ),
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: AppColors.magenta,
+      backgroundColor: AppColors.navy,
       foregroundColor: Colors.white,
-      elevation: 6,
+      elevation: 3,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(16),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: AppColors.surfaceMuted,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      fillColor: AppColors.surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: AppColors.border),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
-        borderSide: const BorderSide(color: AppColors.magenta, width: 1.8),
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
       labelStyle: const TextStyle(
         color: AppColors.textSecondary,
@@ -413,11 +413,11 @@ ThemeData buildAppTheme() {
 
 ThemeData buildDarkAppTheme() {
   final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.magenta,
+    seedColor: AppColors.primary,
     brightness: Brightness.dark,
     surface: AppColors.darkSurface,
-    primary: const Color(0xFFFF4081),
-    secondary: AppColors.turquoise,
+    primary: const Color(0xFF818CF8),
+    secondary: const Color(0xFF2DD4BF),
     error: const Color(0xFFF87171),
   );
 
@@ -486,23 +486,23 @@ ThemeData buildDarkAppTheme() {
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: AppColors.darkBorder, width: 1),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.magenta,
+        backgroundColor: const Color(0xFF4F46E5),
         foregroundColor: Colors.white,
         elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         textStyle: const TextStyle(
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           fontSize: 13.5,
           letterSpacing: -0.1,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(10),
         ),
       ),
     ),
@@ -510,38 +510,38 @@ ThemeData buildDarkAppTheme() {
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.darkTextPrimary,
         backgroundColor: AppColors.darkSurfaceMuted,
-        side: const BorderSide(color: AppColors.darkBorder, width: 1.3),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+        side: const BorderSide(color: AppColors.darkBorder, width: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(10),
         ),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: const Color(0xFFFF6CA0),
-        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+        foregroundColor: const Color(0xFFA5B4FC),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
         ),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: AppColors.darkSurfaceMuted,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: AppColors.darkBorder),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: AppColors.darkBorder),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
-        borderSide: const BorderSide(color: Color(0xFFFF4081), width: 1.8),
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFF818CF8), width: 1.5),
       ),
       labelStyle: const TextStyle(
         color: AppColors.darkTextSecondary,
