@@ -76,12 +76,12 @@ class SuperAppHeader extends StatelessWidget {
                     Expanded(
                       child: Row(
                         children: [
-                          const Flexible(
+                          Flexible(
                             child: Text(
-                              'Sıra Kimde?',
+                              context.tr('Sıra Kimde?'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 18,
                                 fontWeight: FontWeight.w900,

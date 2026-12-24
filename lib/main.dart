@@ -2501,11 +2501,11 @@ class _HomePageState extends State<HomePage> {
 
     final slides = <SuperAppPromoSlide>[
       SuperAppPromoSlide(
-        badge: context.tr(
-          spotlightTask != null
-              ? 'SIRADAKİ GÖREV · ${effortDifficultyLabel(spotlightTask.effortPoints).toUpperCase()}'
-              : 'HAZIR ŞABLONLAR',
-        ),
+        badge: spotlightTask != null
+            ? context.tr(
+                'Sıradaki görev · ${context.tr(effortDifficultyLabel(spotlightTask.effortPoints)).toUpperCase()}',
+              )
+            : context.tr('Hazır şablonlar'),
         title: spotlightTask != null
             ? spotlightTask.title
             : 'Tüm görevler tamamlandı!',
@@ -2609,7 +2609,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       const SizedBox(width: 3),
                       Text(
-                        '${_ctrl.currentStreakDays()}g',
+                        context.tr('${_ctrl.currentStreakDays()}g'),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w900,
@@ -2878,7 +2878,7 @@ class _HomePageState extends State<HomePage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        task.title,
+                        context.tr(task.title),
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
