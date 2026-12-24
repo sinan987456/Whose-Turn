@@ -652,5 +652,21 @@ void main() {
     // 7-day activity chart returns 7 day buckets
     final bars = computeLast7DaysActivity(controller);
     expect(bars.length, 7);
+
+    // Comments, Undo delete, profile photo, and admin role
+    controller.addTaskComment(task, author: 'Emre', text: 'Deterjan aldım');
+    expect(task.comments.length, 1);
+    expect(task.comments.first.text, 'Deterjan aldım');
+
+    final countBeforeDelete = controller.tasks.length;
+    controller.deleteTask(task);
+    expect(controller.tasks.length, countBeforeDelete - 1);
+    controller.restoreTask(task, 0);
+    expect(controller.tasks.length, countBeforeDelete);
+
+    controller.updateMemberPhoto('Sinan', 'AQID');
+    expect(controller.getMemberProfile('Sinan').photoBase64, 'AQID');
+    expect(controller.toggleMemberAdmin('Sinan'), isTrue);
+    expect(controller.getMemberProfile('Sinan').isAdmin, isTrue);
   });
 }

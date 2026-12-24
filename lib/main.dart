@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -6,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'ai_chatbot_service.dart';
 import 'ai_chatbot_sheet.dart';
@@ -15,6 +17,7 @@ import 'app_localization.dart';
 import 'app_theme.dart';
 import 'authentication.dart';
 import 'complete_task_sheet.dart';
+import 'feedback_faq_sheet.dart';
 import 'firebase_options.dart';
 import 'group_service.dart';
 import 'group_sync_service.dart';
@@ -27,6 +30,7 @@ import 'onboarding_page.dart';
 import 'router/app_router.dart';
 import 'state/app_controller.dart';
 import 'superapp_widgets.dart';
+import 'task_calendar_sheet.dart';
 import 'task_effort.dart';
 import 'weekly_report_sheet.dart';
 
@@ -56,8 +60,38 @@ class _SiraKimdeAppState extends State<SiraKimdeApp> {
   late final AppRouteParser _routeParser = AppRouteParser();
   late final AppRouterDelegate _routerDelegate = AppRouterDelegate(
     controller: _controller,
-    loadingBuilder: (_) =>
-        const Scaffold(body: Center(child: CircularProgressIndicator())),
+    loadingBuilder: (_) => Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(gradient: AppColors.magentaGradient),
+        child: const Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.swap_horiz_rounded, color: Colors.white, size: 56),
+              SizedBox(height: 12),
+              Text(
+                'Sıra Kimde?',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              SizedBox(height: 18),
+              SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
     errorBuilder: (errorContext, error) => Scaffold(
       body: Center(
         child: Padding(
@@ -75,6 +109,7 @@ class _SiraKimdeAppState extends State<SiraKimdeApp> {
       onRegisterWithName: (displayName, email, password) => _controller
           .registerWithEmail(email, password, displayName: displayName),
       onResetPassword: _controller.sendPasswordResetEmail,
+      onGoogleSignIn: _controller.signInWithGoogle,
     ),
     homeBuilder: (_) => HomePage(controller: _controller),
   );
@@ -217,6 +252,8 @@ class _HomePageState extends State<HomePage> {
       GlobalKey<GroupWorkspaceViewState>();
   final TextEditingController _searchController = TextEditingController();
   String _taskFilter = 'all';
+  String _taskSort = 'default';
+  String _historyMemberFilter = 'all';
 
   AppController get _ctrl => widget.controller;
   User? get _user => _ctrl.user;
@@ -1571,6 +1608,17 @@ class _HomePageState extends State<HomePage> {
             const Divider(height: 1),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.help_outline_rounded),
+              title: Text(context.tr('Yardım & Geri Bildirim')),
+              subtitle: Text(context.tr('Sık sorulan sorular ve öneri gönder')),
+              onTap: () {
+                Navigator.pop(context);
+                showFeedbackFaqSheet(this.context);
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.explore_outlined),
               title: Text(context.tr('Uygulama Turu')),
               subtitle: Text(context.tr('Temel özellikleri tekrar gör')),
@@ -2063,6 +2111,165 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _showCommentsSheet(Task task) async {
+    var draft = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${task.title} · Yorumlar (${task.comments.length})',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink(ctx),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (task.comments.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      ctx.tr('Henüz yorum yok. İlk notu sen bırakabilirsin.'),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.inkSecondary(ctx),
+                      ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: task.comments.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (_, idx) {
+                        final c = task.comments[idx];
+                        return Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.muted(ctx),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                c.author,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.ink(ctx),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                c.text,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.inkSecondary(ctx),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        key: ValueKey('comment-input-${task.comments.length}'),
+                        onChanged: (v) => draft = v,
+                        decoration: InputDecoration(
+                          hintText: ctx.tr('Kısa bir yorum yaz...'),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () {
+                        if (draft.trim().isEmpty) return;
+                        _ctrl.addTaskComment(
+                          task,
+                          author: _primaryUserName,
+                          text: draft,
+                        );
+                        draft = '';
+                        setLocal(() {});
+                      },
+                      child: Text(ctx.tr('Gönder')),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickProfilePhoto(MemberProfile profile) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 256,
+        maxHeight: 256,
+        imageQuality: 70,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      _ctrl.updateMemberPhoto(profile.name, base64Encode(bytes));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('Profil fotoğrafı güncellendi.')),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('Fotoğraf seçilemedi.')),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   Future<void> _showSubtasksSheet(Task task) async {
     var draftTitle = '';
     await showModalBottomSheet<void>(
@@ -2265,10 +2472,22 @@ class _HomePageState extends State<HomePage> {
     final filteredTasks = switch (_taskFilter) {
       'mine' =>
         baseTasks.where((t) => t.currentMember == _activeProfileName).toList(),
+      'overdue' => baseTasks.where((t) => t.isOverdue).toList(),
       'easy' => baseTasks.where((t) => t.effortPoints <= 2).toList(),
       'hard' => baseTasks.where((t) => t.effortPoints >= 4).toList(),
-      _ => baseTasks,
+      _ => [...baseTasks],
     };
+
+    if (_taskSort == 'effort') {
+      filteredTasks.sort((a, b) => b.effortPoints.compareTo(a.effortPoints));
+    } else if (_taskSort == 'due') {
+      filteredTasks.sort((a, b) {
+        if (a.dueDate == null && b.dueDate == null) return 0;
+        if (a.dueDate == null) return 1;
+        if (b.dueDate == null) return -1;
+        return a.dueDate!.compareTo(b.dueDate!);
+      });
+    }
 
     final myWaitingTasks = _tasks
         .where((t) => t.currentMember == _activeProfileName)
@@ -2522,10 +2741,37 @@ class _HomePageState extends State<HomePage> {
                   letterSpacing: -0.35,
                 ),
               ),
-              TextButton.icon(
-                onPressed: _showTemplatePacksSheet,
-                icon: const Icon(Icons.playlist_add_rounded, size: 18),
-                label: Text(context.tr('Şablon Ekle')),
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: context.tr('Takvim'),
+                    onPressed: () => showTaskCalendarSheet(
+                      context,
+                      tasks: _tasks,
+                    ),
+                    icon: const Icon(Icons.calendar_month_outlined, size: 20),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: context.tr('Sırala'),
+                    initialValue: _taskSort,
+                    onSelected: (v) => setState(() => _taskSort = v),
+                    icon: const Icon(Icons.sort_rounded, size: 20),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'default',
+                        child: Text(context.tr('Varsayılan Sıra')),
+                      ),
+                      PopupMenuItem(
+                        value: 'effort',
+                        child: Text(context.tr('Zorluğa Göre (5→1)')),
+                      ),
+                      PopupMenuItem(
+                        value: 'due',
+                        child: Text(context.tr('Son Tarihe Göre')),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),
@@ -2548,6 +2794,12 @@ class _HomePageState extends State<HomePage> {
                 ),
                 selected: _taskFilter == 'mine',
                 onSelected: (_) => setState(() => _taskFilter = 'mine'),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: Text(context.tr('Gecikenler')),
+                selected: _taskFilter == 'overdue',
+                onSelected: (_) => setState(() => _taskFilter = 'overdue'),
               ),
               const SizedBox(width: 8),
               ChoiceChip(
@@ -2745,6 +2997,8 @@ class _HomePageState extends State<HomePage> {
                       await _showTransferTurnDialog(task);
                     } else if (value == 'subtasks') {
                       await _showSubtasksSheet(task);
+                    } else if (value == 'comments') {
+                      await _showCommentsSheet(task);
                     } else if (value == 'edit') {
                       await _showEditTaskDialog(task);
                     } else if (value == 'delete') {
@@ -2753,7 +3007,21 @@ class _HomePageState extends State<HomePage> {
                         await _repo.deleteTask(groupId, task.id!);
                         return;
                       }
+                      final removedIdx = _tasks.indexOf(task);
                       _ctrl.deleteTask(task);
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(context.tr('${task.title} silindi.')),
+                          behavior: SnackBarBehavior.floating,
+                          duration: const Duration(seconds: 4),
+                          action: SnackBarAction(
+                            label: context.tr('Geri Al'),
+                            onPressed: () => _ctrl.restoreTask(task, removedIdx),
+                          ),
+                        ),
+                      );
                     }
                   },
                   itemBuilder: (context) => [
@@ -2770,6 +3038,13 @@ class _HomePageState extends State<HomePage> {
                       PopupMenuItem(
                         value: 'subtasks',
                         child: Text(context.tr('Alt adımlar (Checklist)')),
+                      ),
+                    if (_activeGroupId == null)
+                      PopupMenuItem(
+                        value: 'comments',
+                        child: Text(
+                          context.tr('Yorumlar (${task.comments.length})'),
+                        ),
                       ),
                     if (_activeGroupId == null)
                       PopupMenuItem(
@@ -2794,29 +3069,61 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ],
-            if (task.subtasks.isNotEmpty) ...[
+            if (task.subtasks.isNotEmpty || task.comments.isNotEmpty) ...[
               const SizedBox(height: 8),
-              InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => _showSubtasksSheet(task),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.checklist_rounded,
-                      size: 15,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Alt adımlar: ${task.completedSubtasksCount}/${task.subtasks.length}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
+              Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                children: [
+                  if (task.subtasks.isNotEmpty)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => _showSubtasksSheet(task),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.checklist_rounded,
+                            size: 15,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Alt adımlar: ${task.completedSubtasksCount}/${task.subtasks.length}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  if (task.comments.isNotEmpty)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => _showCommentsSheet(task),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            size: 14,
+                            color: AppColors.inkSecondary(context),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${task.comments.length} yorum',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.inkSecondary(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
             ],
             const SizedBox(height: 14),
@@ -2944,58 +3251,91 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildHistoryPage() {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                context.tr('Görev Geçmişi'),
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink(context),
+    final visibleHistory = _historyMemberFilter == 'all'
+        ? _history
+        : _history
+              .where((h) => h.member.contains(_historyMemberFilter))
+              .toList();
+
+    return RefreshIndicator(
+      onRefresh: _ctrl.retrySync,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.tr('Görev Geçmişi'),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink(context),
+                  ),
                 ),
               ),
-            ),
-            IconButton.filledTonal(
-              tooltip: context.tr('Adalet & İş Yükü Analitiği'),
-              onPressed: () => showAnalyticsDashboardSheet(
-                context,
-                controller: _ctrl,
-                workspaceName: context.tr('Kişisel Çalışma Alanı'),
+              IconButton.filledTonal(
+                tooltip: context.tr('İş Yükü Dağılımı'),
+                onPressed: () => showAnalyticsDashboardSheet(
+                  context,
+                  controller: _ctrl,
+                  workspaceName: context.tr('Kişisel Çalışma Alanı'),
+                ),
+                icon: const Icon(Icons.insights_rounded, size: 19),
               ),
-              icon: const Icon(Icons.insights_rounded, size: 19),
-            ),
-            const SizedBox(width: 6),
-            FilledButton.tonalIcon(
-              onPressed: () => showWeeklyReportSheet(
-                context,
-                controller: _ctrl,
-                workspaceName: context.tr('Kişisel Çalışma Alanı'),
+              const SizedBox(width: 6),
+              FilledButton.tonalIcon(
+                onPressed: () => showWeeklyReportSheet(
+                  context,
+                  controller: _ctrl,
+                  workspaceName: context.tr('Kişisel Çalışma Alanı'),
+                ),
+                icon: const Icon(Icons.assessment_outlined, size: 17),
+                label: Text(context.tr('Rapor')),
               ),
-              icon: const Icon(Icons.assessment_outlined, size: 17),
-              label: Text(context.tr('Rapor')),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            context.tr(
+              'Tamamlanan görevleri ve kimin yaptığını burada görebilirsin.',
+            ),
+            style: TextStyle(color: AppColors.inkSecondary(context)),
+          ),
+          if (_members.length > 1) ...[
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ChoiceChip(
+                    label: Text(context.tr('Tümü')),
+                    selected: _historyMemberFilter == 'all',
+                    onSelected: (_) =>
+                        setState(() => _historyMemberFilter = 'all'),
+                  ),
+                  for (final m in _members) ...[
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: Text(m.name),
+                      selected: _historyMemberFilter == m.name,
+                      onSelected: (_) =>
+                          setState(() => _historyMemberFilter = m.name),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          context.tr(
-            'Tamamlanan görevleri ve kimin yaptığını burada görebilirsin.',
-          ),
-          style: TextStyle(color: AppColors.inkSecondary(context)),
-        ),
-        const SizedBox(height: 18),
-        if (_history.isEmpty)
-          _emptyState(
-            Icons.history_rounded,
-            context.tr('Henüz geçmiş yok'),
-            context.tr('Bir görevi tamamladığında burada görünecek.'),
-          )
-        else
-          ..._history.map((entry) {
+          const SizedBox(height: 16),
+          if (visibleHistory.isEmpty)
+            _emptyState(
+              Icons.history_rounded,
+              context.tr('Henüz geçmiş yok'),
+              context.tr('Bir görevi tamamladığında burada görünecek.'),
+            )
+          else
+            ...visibleHistory.map((entry) {
             final isHandover =
                 entry.effortPoints == 0 && entry.task.startsWith('[Devir]');
             final profile = _getMemberProfile(entry.member);
@@ -3106,7 +3446,8 @@ class _HomePageState extends State<HomePage> {
               ),
             );
           }),
-      ],
+        ],
+      ),
     );
   }
 
@@ -3426,26 +3767,87 @@ class _HomePageState extends State<HomePage> {
             padding: const EdgeInsets.all(20),
             child: Column(
               children: [
-                CircleAvatar(
-                  radius: 40,
-                  backgroundColor: activeProfile.color,
-                  child: Text(
-                    activeProfile.avatarText,
-                    style: const TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
+                GestureDetector(
+                  onTap: () => _pickProfilePhoto(activeProfile),
+                  child: Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      CircleAvatar(
+                        radius: 42,
+                        backgroundColor: activeProfile.color,
+                        backgroundImage:
+                            activeProfile.photoBase64 != null &&
+                                activeProfile.photoBase64!.isNotEmpty
+                            ? MemoryImage(
+                                base64Decode(activeProfile.photoBase64!),
+                              )
+                            : null,
+                        child:
+                            activeProfile.photoBase64 != null &&
+                                activeProfile.photoBase64!.isNotEmpty
+                            ? null
+                            : Text(
+                                activeProfile.avatarText,
+                                style: const TextStyle(
+                                  fontSize: 34,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.card(context),
+                            width: 2,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.camera_alt_outlined,
+                          color: Colors.white,
+                          size: 14,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  activeProfile.name,
-                  style: TextStyle(
-                    fontSize: 21,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink(context),
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      activeProfile.name,
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink(context),
+                      ),
+                    ),
+                    if (activeProfile.isAdmin) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySurface(context),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Text(
+                          'Yönetici',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Wrap(

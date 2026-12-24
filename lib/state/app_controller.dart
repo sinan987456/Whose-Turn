@@ -770,6 +770,44 @@ class AppController extends ChangeNotifier {
     _persistPersonalFirestore();
   }
 
+  /// Restores a deleted task at [index] (used by Undo SnackBar).
+  void restoreTask(Task task, [int? index]) {
+    if (_tasks.contains(task)) return;
+    if (index != null && index >= 0 && index <= _tasks.length) {
+      _tasks.insert(index, task);
+    } else {
+      _tasks.add(task);
+    }
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  void addTaskComment(Task task, {required String author, required String text}) {
+    final clean = text.trim();
+    if (clean.isEmpty) return;
+    task.comments.add(TaskComment(author: author, text: clean));
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  void updateMemberPhoto(String memberName, String? base64Photo) {
+    final idx = _members.indexWhere((m) => m.name == memberName);
+    if (idx == -1) return;
+    _members[idx].photoBase64 = base64Photo;
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  bool toggleMemberAdmin(String memberName) {
+    final idx = _members.indexWhere((m) => m.name == memberName);
+    if (idx == -1) return false;
+    final next = !_members[idx].isAdmin;
+    _members[idx].isAdmin = next;
+    notifyListeners();
+    _persistPersonalFirestore();
+    return next;
+  }
+
   void addMember(MemberProfile member) {
     final alreadyExists = _members.any(
       (m) =>
@@ -880,6 +918,17 @@ class AppController extends ChangeNotifier {
       email: email,
       password: password,
     );
+  }
+
+  Future<void> signInWithGoogle() async {
+    final provider = GoogleAuthProvider();
+    final cred = await FirebaseAuth.instance.signInWithProvider(provider);
+    final user = cred.user;
+    if (user != null) {
+      await groupService
+          .ensureUserDirectoryProfile(user)
+          .catchError((_) => '');
+    }
   }
 
   Future<void> sendPasswordResetEmail(String email) async {

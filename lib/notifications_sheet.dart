@@ -1,7 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_localization.dart';
 import 'app_theme.dart';
+
+const String _dailyRemindersPrefKey = 'whose_turn_daily_reminders';
+
+Future<bool> loadDailyRemindersEnabled() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_dailyRemindersPrefKey) ?? true;
+  } catch (_) {
+    return true;
+  }
+}
+
+Future<void> setDailyRemindersEnabled(bool enabled) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_dailyRemindersPrefKey, enabled);
+  } catch (_) {}
+}
 
 class AppNotificationItem {
   const AppNotificationItem({
