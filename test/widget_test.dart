@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sira_kimde/analytics_dashboard_sheet.dart';
 import 'package:sira_kimde/app_theme.dart';
 import 'package:sira_kimde/authentication.dart';
 import 'package:sira_kimde/group_service.dart';
@@ -640,5 +641,9 @@ void main() {
     final csv = controller.buildHistoryCsvExport();
     expect(csv, contains('Tarih,Gorev,Uye,Efor,Puan,Etiketler,Not'));
     expect(csv, contains('[Devir]'));
+
+    // 7-day activity chart returns 7 day buckets
+    final bars = computeLast7DaysActivity(controller);
+    expect(bars.length, 7);
   });
 }

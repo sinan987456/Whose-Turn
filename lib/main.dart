@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'ai_chatbot_service.dart';
 import 'ai_chatbot_sheet.dart';
 import 'ai_recommendation_service.dart';
+import 'analytics_dashboard_sheet.dart';
 import 'app_localization.dart';
 import 'app_theme.dart';
 import 'authentication.dart';
@@ -2954,6 +2955,16 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
+            IconButton.filledTonal(
+              tooltip: context.tr('Adalet & İş Yükü Analitiği'),
+              onPressed: () => showAnalyticsDashboardSheet(
+                context,
+                controller: _ctrl,
+                workspaceName: context.tr('Kişisel Çalışma Alanı'),
+              ),
+              icon: const Icon(Icons.insights_rounded, size: 19),
+            ),
+            const SizedBox(width: 6),
             FilledButton.tonalIcon(
               onPressed: () => showWeeklyReportSheet(
                 context,
@@ -2961,7 +2972,7 @@ class _HomePageState extends State<HomePage> {
                 workspaceName: context.tr('Kişisel Çalışma Alanı'),
               ),
               icon: const Icon(Icons.assessment_outlined, size: 17),
-              label: Text(context.tr('Haftalık Rapor')),
+              label: Text(context.tr('Rapor')),
             ),
           ],
         ),
@@ -4748,11 +4759,10 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
   }
 
   void _onTitleChanged(String value) {
-    if (_manualEffort) return;
-    final suggested = suggestTaskEffort(value);
-    if (suggested != _effortPoints) {
-      setState(() => _effortPoints = suggested);
+    if (!_manualEffort) {
+      _effortPoints = suggestTaskEffort(value);
     }
+    setState(() {});
   }
 
   void _submit() {
@@ -4789,6 +4799,40 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
               ),
               onSubmitted: (_) => _submit(),
             ),
+            if (_controller.text.trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySurface(context),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.insights_rounded,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'AI Önerisi: ${effortDifficultyLabel(_effortPoints)} ($_effortPoints/5)'
+                        '${widget.suggestedMember != null ? ' · Adil aday: ${widget.suggestedMember}' : ''}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _selectedMember,
