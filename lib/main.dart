@@ -2996,6 +2996,8 @@ class _HomePageState extends State<HomePage> {
           )
         else
           ..._history.map((entry) {
+            final isHandover =
+                entry.effortPoints == 0 && entry.task.startsWith('[Devir]');
             final profile = _getMemberProfile(entry.member);
             final ratingText = entry.rating != null
                 ? ' • ${entry.rating}★'
@@ -3007,14 +3009,22 @@ class _HomePageState extends State<HomePage> {
                 child: Row(
                   children: [
                     CircleAvatar(
-                      backgroundColor: profile.color,
-                      child: Text(
-                        profile.avatarText,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+                      backgroundColor: isHandover
+                          ? AppColors.primarySurface(context)
+                          : profile.color,
+                      child: isHandover
+                          ? const Icon(
+                              Icons.swap_horiz_rounded,
+                              color: AppColors.primary,
+                              size: 20,
+                            )
+                          : Text(
+                              profile.avatarText,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(

@@ -124,7 +124,11 @@ class AppController extends ChangeNotifier {
   List<String> get memberNames => _members.map((m) => m.name).toList();
   List<Task> get tasks => List.unmodifiable(_tasks);
   List<HistoryEntry> get history => List.unmodifiable(_history);
-  int get totalCompleted => _history.length;
+
+  static bool _isCompletionEntry(HistoryEntry h) =>
+      h.effortPoints > 0 && !h.task.startsWith('[Devir]');
+
+  int get totalCompleted => _history.where(_isCompletionEntry).length;
 
   MemberProfile get activeProfile => getMemberProfile(_activeProfileName);
 
@@ -429,6 +433,22 @@ class AppController extends ChangeNotifier {
     return addedCount;
   }
 
+  int _nextEligibleTurnIndex(Task task) {
+    final len = task.members.length;
+    if (len <= 1) return 0;
+    final onLeave = _members
+        .where((m) => m.isOnLeave)
+        .map((m) => m.name)
+        .toSet();
+    for (var step = 1; step <= len; step++) {
+      final idx = (task.turn + step) % len;
+      if (!onLeave.contains(task.members[idx])) {
+        return idx;
+      }
+    }
+    return (task.turn + 1) % len;
+  }
+
   String? completeTask(
     Task task, {
     required int effortPoints,
@@ -450,7 +470,7 @@ class AppController extends ChangeNotifier {
         tags: List<String>.from(tags),
       ),
     );
-    task.turn = (task.turn + 1) % task.members.length;
+    task.turn = _nextEligibleTurnIndex(task);
     task.completedCount++;
     if (task.recurrence == 'daily') {
       final base = task.dueDate ?? DateTime.now();
@@ -466,10 +486,11 @@ class AppController extends ChangeNotifier {
 
   /// Counts consecutive days (ending today or yesterday) with >=1 completed task.
   int currentStreakDays([DateTime? now]) {
-    if (_history.isEmpty) return 0;
+    final completions = _history.where(_isCompletionEntry).toList();
+    if (completions.isEmpty) return 0;
     final ref = now ?? DateTime.now();
     final daySet = <DateTime>{
-      for (final h in _history) DateTime(h.time.year, h.time.month, h.time.day),
+      for (final h in completions) DateTime(h.time.year, h.time.month, h.time.day),
     };
     var cursor = DateTime(ref.year, ref.month, ref.day);
     if (!daySet.contains(cursor)) {
@@ -487,12 +508,14 @@ class AppController extends ChangeNotifier {
   /// Number of tasks completed in the last 7 days.
   int weeklyCompletedCount([DateTime? now]) {
     final cutoff = (now ?? DateTime.now()).subtract(const Duration(days: 7));
-    return _history.where((h) => h.time.isAfter(cutoff)).length;
+    return _history
+        .where((h) => _isCompletionEntry(h) && h.time.isAfter(cutoff))
+        .length;
   }
 
   void skipTaskTurn(Task task) {
     if (task.members.isEmpty) return;
-    task.turn = (task.turn + 1) % task.members.length;
+    task.turn = _nextEligibleTurnIndex(task);
     notifyListeners();
     _persistPersonalFirestore();
   }

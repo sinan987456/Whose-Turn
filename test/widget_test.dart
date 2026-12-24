@@ -610,7 +610,7 @@ void main() {
         ? controller.primaryUserName
         : 'Sinan';
 
-    // Formal handover / swap creates an audit log entry
+    // Formal handover / swap creates an audit log entry without inflating completions/streaks
     final swapped = controller.swapTaskWith(
       task,
       target,
@@ -620,6 +620,9 @@ void main() {
     expect(task.currentMember, target);
     expect(controller.history.first.task, contains('[Devir]'));
     expect(controller.history.first.note, 'Sınav haftası');
+    expect(controller.totalCompleted, 0);
+    expect(controller.weeklyCompletedCount(), 0);
+    expect(controller.currentStreakDays(), 0);
 
     // Subtasks
     controller.addSubtask(task, 'Malzemeleri hazırla');
@@ -627,10 +630,14 @@ void main() {
     controller.toggleSubtask(task, 0);
     expect(task.completedSubtasksCount, 1);
 
-    // Leave mode skips on-leave member during turn balancing
+    // Leave mode skips on-leave member during turn balancing, completeTask, and skipTaskTurn
     final onLeave = controller.toggleMemberLeave(target);
     expect(onLeave, isTrue);
     expect(controller.suggestFairestAssignee(), isNot(target));
+    controller.completeTask(task, effortPoints: 2);
+    expect(task.currentMember, isNot(target));
+    controller.skipTaskTurn(task);
+    expect(task.currentMember, isNot(target));
 
     // Weekly report & CSV audit export
     final report = controller.buildWeeklySummaryReport(workspaceName: 'Ekip 01');
