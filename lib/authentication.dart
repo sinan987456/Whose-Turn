@@ -52,7 +52,6 @@ class AuthPage extends StatefulWidget {
     required this.onRegister,
     this.onRegisterWithName,
     this.onResetPassword,
-    this.onGoogleSignIn,
     super.key,
   });
 
@@ -60,7 +59,6 @@ class AuthPage extends StatefulWidget {
   final EmailPasswordAction onRegister;
   final RegisterWithNameAction? onRegisterWithName;
   final PasswordResetAction? onResetPassword;
-  final Future<void> Function()? onGoogleSignIn;
 
   @override
   State<AuthPage> createState() => _AuthPageState();
@@ -624,46 +622,6 @@ class _AuthPageState extends State<AuthPage> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          if (widget.onGoogleSignIn != null && !_isRegistering) ...[
-                            SizedBox(
-                              height: 46,
-                              child: OutlinedButton.icon(
-                                key: const Key('auth-google-btn'),
-                                onPressed: _isSubmitting
-                                    ? null
-                                    : () async {
-                                        setState(() {
-                                          _isSubmitting = true;
-                                          _errorMessage = null;
-                                        });
-                                        try {
-                                          await widget.onGoogleSignIn!();
-                                        } on FirebaseAuthException catch (e) {
-                                          if (mounted) {
-                                            setState(
-                                              () => _errorMessage =
-                                                  firebaseAuthErrorMessage(e),
-                                            );
-                                          }
-                                        } catch (_) {
-                                          if (mounted) {
-                                            setState(
-                                              () => _errorMessage =
-                                                  'Google ile giriş şu an tamamlanamadı.',
-                                            );
-                                          }
-                                        } finally {
-                                          if (mounted) {
-                                            setState(() => _isSubmitting = false);
-                                          }
-                                        }
-                                      },
-                                icon: const Icon(Icons.g_mobiledata_rounded, size: 24),
-                                label: Text(context.tr('Google ile Devam Et')),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                          ],
                           TextButton(
                             key: const Key('auth-mode-toggle'),
                             onPressed: _isSubmitting ? null : _toggleMode,

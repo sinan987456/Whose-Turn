@@ -68,6 +68,7 @@ class MemberProfile {
     List<String>? skills,
     List<MemberPerformanceRating>? performanceRatings,
     this.isOnLeave = false,
+    this.leaveReason = '',
     this.isAdmin = false,
     this.photoBase64,
     DateTime? joinedAt,
@@ -87,6 +88,7 @@ class MemberProfile {
   List<String> skills;
   List<MemberPerformanceRating> performanceRatings;
   bool isOnLeave;
+  String leaveReason;
   bool isAdmin;
   String? photoBase64;
   DateTime joinedAt;
@@ -111,6 +113,7 @@ class MemberProfile {
     'skills': skills,
     'performanceRatings': performanceRatings.map((r) => r.toMap()).toList(),
     'isOnLeave': isOnLeave,
+    'leaveReason': leaveReason,
     'isAdmin': isAdmin,
     'photoBase64': photoBase64,
     'joinedAt': Timestamp.fromDate(joinedAt),
@@ -134,6 +137,7 @@ class MemberProfile {
           .map(MemberPerformanceRating.fromMap)
           .toList(),
       isOnLeave: map['isOnLeave'] == true,
+      leaveReason: (map['leaveReason'] as String?) ?? '',
       isAdmin: map['isAdmin'] == true,
       photoBase64: map['photoBase64'] as String?,
       joinedAt: ts is Timestamp ? ts.toDate() : DateTime.now(),

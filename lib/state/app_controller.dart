@@ -622,12 +622,13 @@ class AppController extends ChangeNotifier {
     return pool.first.name;
   }
 
-  /// Toggles out-of-office / leave mode for a member and rebalances tasks if needed.
-  bool toggleMemberLeave(String memberName) {
+  /// Toggles out-of-office / leave mode for a member with an optional reason.
+  bool toggleMemberLeave(String memberName, {String reason = ''}) {
     final idx = _members.indexWhere((m) => m.name == memberName);
     if (idx == -1) return false;
     final nextState = !_members[idx].isOnLeave;
     _members[idx].isOnLeave = nextState;
+    _members[idx].leaveReason = nextState ? reason.trim() : '';
     if (nextState) {
       balanceTaskTurns();
     } else {
@@ -734,7 +735,11 @@ class AppController extends ChangeNotifier {
       final ef = efforts[m.name] ?? 0;
       final avg = m.averagePerformanceRating;
       final ratingStr = avg != null ? '${avg.toStringAsFixed(1)}★' : '-';
-      final leaveTag = m.isOnLeave ? ' [İzinli]' : '';
+      final leaveTag = m.isOnLeave
+          ? (m.leaveReason.isNotEmpty
+                ? ' [İzinli: ${m.leaveReason}]'
+                : ' [İzinli]')
+          : '';
       buf.writeln('• ${m.name}$leaveTag (${m.role}): $ef efor | Performans: $ratingStr');
     }
     if (_tasks.isNotEmpty) {
@@ -918,17 +923,6 @@ class AppController extends ChangeNotifier {
       email: email,
       password: password,
     );
-  }
-
-  Future<void> signInWithGoogle() async {
-    final provider = GoogleAuthProvider();
-    final cred = await FirebaseAuth.instance.signInWithProvider(provider);
-    final user = cred.user;
-    if (user != null) {
-      await groupService
-          .ensureUserDirectoryProfile(user)
-          .catchError((_) => '');
-    }
   }
 
   Future<void> sendPasswordResetEmail(String email) async {

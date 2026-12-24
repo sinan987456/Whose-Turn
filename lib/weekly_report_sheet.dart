@@ -174,9 +174,11 @@ class _WeeklyReportSheet extends StatelessWidget {
                                       color: AppColors.warningSoft,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
-                                    child: const Text(
-                                      'İzinli',
-                                      style: TextStyle(
+                                    child: Text(
+                                      m.leaveReason.isNotEmpty
+                                          ? 'İzinli · ${m.leaveReason}'
+                                          : 'İzinli',
+                                      style: const TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.w800,
                                         color: AppColors.warning,

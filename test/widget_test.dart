@@ -631,8 +631,9 @@ void main() {
     expect(task.completedSubtasksCount, 1);
 
     // Leave mode skips on-leave member during turn balancing, completeTask, and skipTaskTurn
-    final onLeave = controller.toggleMemberLeave(target);
+    final onLeave = controller.toggleMemberLeave(target, reason: 'Sınav haftası');
     expect(onLeave, isTrue);
+    expect(controller.getMemberProfile(target).leaveReason, 'Sınav haftası');
     expect(controller.suggestFairestAssignee(), isNot(target));
     controller.completeTask(task, effortPoints: 2);
     expect(task.currentMember, isNot(target));
@@ -643,7 +644,7 @@ void main() {
     final report = controller.buildWeeklySummaryReport(workspaceName: 'Ekip 01');
     expect(report, contains('HAFTALIK ADALET'));
     expect(report, contains('Ekip 01'));
-    expect(report, contains('[İzinli]'));
+    expect(report, contains('[İzinli: Sınav haftası]'));
 
     final csv = controller.buildHistoryCsvExport();
     expect(csv, contains('Tarih,Gorev,Uye,Efor,Puan,Etiketler,Not'));

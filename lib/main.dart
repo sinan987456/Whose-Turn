@@ -109,7 +109,6 @@ class _SiraKimdeAppState extends State<SiraKimdeApp> {
       onRegisterWithName: (displayName, email, password) => _controller
           .registerWithEmail(email, password, displayName: displayName),
       onResetPassword: _controller.sendPasswordResetEmail,
-      onGoogleSignIn: _controller.signInWithGoogle,
     ),
     homeBuilder: (_) => HomePage(controller: _controller),
   );
@@ -3966,6 +3965,42 @@ class _HomePageState extends State<HomePage> {
                     fontStyle: FontStyle.italic,
                   ),
                 ),
+                if (activeProfile.isOnLeave) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.warningSurface(context),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.event_busy_outlined,
+                          size: 15,
+                          color: AppColors.warning,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            activeProfile.leaveReason.isNotEmpty
+                                ? 'İzinli · ${activeProfile.leaveReason}'
+                                : 'İzinli (Müsait değil)',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.warning,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (_ctrl.computeMemberBadges(activeProfile).isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Wrap(
@@ -4020,17 +4055,61 @@ class _HomePageState extends State<HomePage> {
                       label: Text(context.tr('Profili Düzenle')),
                     ),
                     OutlinedButton.icon(
-                      onPressed: () {
-                        final onLeave = _ctrl.toggleMemberLeave(activeProfile.name);
+                      onPressed: () async {
+                        if (activeProfile.isOnLeave) {
+                          _ctrl.toggleMemberLeave(activeProfile.name);
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                context.tr(
+                                  '${activeProfile.name} tekrar aktif göreve açıldı.',
+                                ),
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                          return;
+                        }
+                        var draftReason = '';
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text(ctx.tr('İzinli İşaretle')),
+                            content: TextFormField(
+                              autofocus: true,
+                              onChanged: (v) => draftReason = v,
+                              decoration: InputDecoration(
+                                labelText: ctx.tr('İzin sebebi (isteğe bağlı)'),
+                                hintText: ctx.tr(
+                                  'Örn. Sınav haftası, şehir dışındayım',
+                                ),
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: Text(ctx.tr('Vazgeç')),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: Text(ctx.tr('İzinli İşaretle')),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed != true || !mounted) return;
+                        _ctrl.toggleMemberLeave(
+                          activeProfile.name,
+                          reason: draftReason,
+                        );
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              onLeave
-                                  ? context.tr(
-                                      '${activeProfile.name} izinli olarak işaretlendi; bekleyen sıralar yeniden dengelendi.',
-                                    )
+                              draftReason.trim().isNotEmpty
+                                  ? '${activeProfile.name} izinli (${draftReason.trim()}); sıralar dengelendi.'
                                   : context.tr(
-                                      '${activeProfile.name} tekrar aktif göreve açıldı.',
+                                      '${activeProfile.name} izinli olarak işaretlendi; bekleyen sıralar yeniden dengelendi.',
                                     ),
                             ),
                             behavior: SnackBarBehavior.floating,
