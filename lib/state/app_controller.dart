@@ -549,18 +549,27 @@ class AppController extends ChangeNotifier {
     };
   }
 
-  /// Reassigns pending task turns in order of lowest cumulative effort load.
+  /// Reassigns pending task turns in order of lowest cumulative effort load,
+  /// automatically skipping members marked as on leave when active members exist.
   int balanceTaskTurns() {
     if (_members.isEmpty || _tasks.isEmpty) return 0;
     final runningEffort = memberEffortTotals();
+    final onLeaveNames = _members
+        .where((m) => m.isOnLeave)
+        .map((m) => m.name)
+        .toSet();
     var updated = 0;
     final sortedTasks = [..._tasks]
       ..sort((a, b) => b.effortPoints.compareTo(a.effortPoints));
     for (final task in sortedTasks) {
       if (task.members.isEmpty) continue;
-      var bestMember = task.members.first;
+      final eligible = task.members
+          .where((m) => !onLeaveNames.contains(m))
+          .toList();
+      final pool = eligible.isNotEmpty ? eligible : task.members;
+      var bestMember = pool.first;
       var bestLoad = runningEffort[bestMember] ?? 0;
-      for (final m in task.members) {
+      for (final m in pool) {
         final load = runningEffort[m] ?? 0;
         if (load < bestLoad) {
           bestLoad = load;
@@ -578,6 +587,158 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     _persistPersonalFirestore();
     return updated;
+  }
+
+  /// Returns the active (not on-leave) member with the lowest cumulative effort.
+  String suggestFairestAssignee() {
+    if (_members.isEmpty) return '';
+    final efforts = memberEffortTotals();
+    final active = _members.where((m) => !m.isOnLeave).toList();
+    final pool = active.isNotEmpty ? active : _members;
+    pool.sort((a, b) => (efforts[a.name] ?? 0).compareTo(efforts[b.name] ?? 0));
+    return pool.first.name;
+  }
+
+  /// Toggles out-of-office / leave mode for a member and rebalances tasks if needed.
+  bool toggleMemberLeave(String memberName) {
+    final idx = _members.indexWhere((m) => m.name == memberName);
+    if (idx == -1) return false;
+    final nextState = !_members[idx].isOnLeave;
+    _members[idx].isOnLeave = nextState;
+    if (nextState) {
+      balanceTaskTurns();
+    } else {
+      notifyListeners();
+      _persistPersonalFirestore();
+    }
+    return nextState;
+  }
+
+  /// Formally hands over / swaps a task to another teammate with an audit trail entry.
+  bool swapTaskWith(
+    Task task,
+    String targetMember, {
+    String reason = '',
+  }) {
+    final idx = task.members.indexOf(targetMember);
+    if (idx == -1 || task.currentMember == targetMember) return false;
+    final fromMember = task.currentMember;
+    task.turn = idx;
+    final cleanReason = reason.trim();
+    _history.insert(
+      0,
+      HistoryEntry(
+        '[Devir] ${task.title}',
+        '$fromMember → $targetMember',
+        DateTime.now(),
+        effortPoints: 0,
+        note: cleanReason.isEmpty ? 'Görev devri gerçekleştirildi.' : cleanReason,
+        tags: const ['Devir'],
+      ),
+    );
+    notifyListeners();
+    _persistPersonalFirestore();
+    return true;
+  }
+
+  void addSubtask(Task task, String title) {
+    final clean = title.trim();
+    if (clean.isEmpty) return;
+    task.subtasks.add(TaskSubtask(title: clean));
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  void toggleSubtask(Task task, int index) {
+    if (index < 0 || index >= task.subtasks.length) return;
+    task.subtasks[index].done = !task.subtasks[index].done;
+    notifyListeners();
+    _persistPersonalFirestore();
+  }
+
+  /// Computes group workload fairness balance score (0-100%).
+  int computeGroupBalanceScore() {
+    if (_members.length <= 1) return 100;
+    final efforts = memberEffortTotals();
+    final total = efforts.values.fold<int>(0, (acc, v) => acc + v);
+    if (total == 0) return 100;
+    final expected = 100.0 / _members.length;
+    var deviation = 0.0;
+    for (final m in _members) {
+      final share = ((efforts[m.name] ?? 0) / total) * 100.0;
+      deviation += (share - expected).abs();
+    }
+    return (100 - (deviation / 2.0)).round().clamp(0, 100);
+  }
+
+  /// Returns formal recognition badges earned by a member.
+  List<String> computeMemberBadges(MemberProfile member) {
+    final badges = <String>[];
+    final avg = member.averagePerformanceRating;
+    if (avg != null && avg >= 4.5 && member.performanceRatingCount >= 1) {
+      badges.add('Yüksek Güvenilirlik');
+    }
+    final memberHistory = _history.where((h) => h.member == member.name).toList();
+    final hardCount = memberHistory.where((h) => h.effortPoints >= 4).length;
+    if (hardCount >= 1) {
+      badges.add('Kritik Görev Uzmanı');
+    }
+    if (memberHistory.length >= 3) {
+      badges.add('Düzenli Katkı');
+    }
+    if (!member.isOnLeave && currentStreakDays() >= 2 && memberHistory.isNotEmpty) {
+      badges.add('Aktif Seri');
+    }
+    return badges;
+  }
+
+  /// Builds a formal weekly executive summary text suitable for sharing.
+  String buildWeeklySummaryReport({String workspaceName = 'Whose Turn'}) {
+    final balance = computeGroupBalanceScore();
+    final efforts = memberEffortTotals();
+    final totalEffort = efforts.values.fold<int>(0, (acc, v) => acc + v);
+    final weeklyDone = weeklyCompletedCount();
+    final streak = currentStreakDays();
+    final sorted = [..._members]
+      ..sort((a, b) => (efforts[b.name] ?? 0).compareTo(efforts[a.name] ?? 0));
+
+    final buf = StringBuffer()
+      ..writeln('WHOSE TURN — HAFTALIK ADALET & PERFORMANS RAPORU')
+      ..writeln('Alan: $workspaceName')
+      ..writeln('Denge Skoru: %$balance | Son 7 Gün: $weeklyDone görev | Toplam Efor: $totalEffort | Seri: $streak gün')
+      ..writeln('--- Üye Dağılımı ---');
+    for (final m in sorted) {
+      final ef = efforts[m.name] ?? 0;
+      final avg = m.averagePerformanceRating;
+      final ratingStr = avg != null ? '${avg.toStringAsFixed(1)}★' : '-';
+      final leaveTag = m.isOnLeave ? ' [İzinli]' : '';
+      buf.writeln('• ${m.name}$leaveTag (${m.role}): $ef efor | Performans: $ratingStr');
+    }
+    if (_tasks.isNotEmpty) {
+      buf.writeln('--- Aktif Sıradaki Görevler ---');
+      for (final t in _tasks.take(6)) {
+        buf.writeln('• ${t.title} (${t.effortPoints}/5 efor) → ${t.currentMember}');
+      }
+    }
+    return buf.toString().trim();
+  }
+
+  /// Exports completion & handover history as a formal CSV table.
+  String buildHistoryCsvExport() {
+    String esc(String s) => '"${s.replaceAll('"', '""')}"';
+    final buf = StringBuffer()..writeln('Tarih,Gorev,Uye,Efor,Puan,Etiketler,Not');
+    for (final h in _history) {
+      buf.writeln(
+        '${esc(h.time.toIso8601String())},'
+        '${esc(h.task)},'
+        '${esc(h.member)},'
+        '${h.effortPoints},'
+        '${h.rating ?? ''},'
+        '${esc(h.tags.join('; '))},'
+        '${esc(h.note)}',
+      );
+    }
+    return buf.toString().trim();
   }
 
   void deleteTask(Task task) {

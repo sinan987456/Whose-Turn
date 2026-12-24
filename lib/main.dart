@@ -27,6 +27,7 @@ import 'router/app_router.dart';
 import 'state/app_controller.dart';
 import 'superapp_widgets.dart';
 import 'task_effort.dart';
+import 'weekly_report_sheet.dart';
 
 export 'models/chore_models.dart';
 
@@ -1981,53 +1982,188 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _showTransferTurnDialog(Task task) async {
     if (task.members.length <= 1) return;
-    final picked = await showDialog<String>(
+    final candidates = task.members
+        .where((m) => m != task.currentMember)
+        .toList();
+    if (candidates.isEmpty) return;
+    var selectedMember = candidates.first;
+    var reason = '';
+
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text(context.tr('${task.title} · Sırayı Devret')),
-        children: [
-          for (final m in task.members)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, m),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 14,
-                    backgroundColor: _getMemberProfile(m).color,
-                    child: Text(
-                      m.isNotEmpty ? m[0].toUpperCase() : '?',
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(m)),
-                  if (m == task.currentMember)
-                    Text(
-                      ctx.tr('Mevcut'),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(ctx.tr('${task.title} · Görev Devri / Takas')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                ctx.tr('Devredilecek ekip üyesi:'),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.inkSecondary(ctx),
+                ),
               ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: selectedMember,
+                items: candidates
+                    .map(
+                      (m) => DropdownMenuItem<String>(
+                        value: m,
+                        child: Text(
+                          _getMemberProfile(m).isOnLeave ? '$m (İzinli)' : m,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setLocal(() => selectedMember = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                onChanged: (v) => reason = v,
+                decoration: InputDecoration(
+                  labelText: ctx.tr('Devir Notu / Mazeret (isteğe bağlı)'),
+                  hintText: ctx.tr('Örn. Sınav haftası, vardiya değişikliği'),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(ctx.tr('İptal')),
             ),
-        ],
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(ctx.tr('Devret')),
+            ),
+          ],
+        ),
       ),
     );
-    if (picked != null && picked != task.currentMember) {
-      _ctrl.assignTaskTurn(task, picked);
+
+    if (confirmed == true && _ctrl.swapTaskWith(task, selectedMember, reason: reason)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            context.tr('${task.title} sırası $picked kişisine devredildi.'),
+            context.tr(
+              '${task.title} görevi $selectedMember kişisine devredildi ve geçmişe kaydedildi.',
+            ),
           ),
           behavior: SnackBarBehavior.floating,
         ),
       );
     }
+  }
+
+  Future<void> _showSubtasksSheet(Task task) async {
+    var draftTitle = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${task.title} · Alt Adımlar',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink(ctx),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (task.subtasks.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      ctx.tr('Henüz alt adım yok. Aşağıdan ekleyebilirsin.'),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.inkSecondary(ctx),
+                      ),
+                    ),
+                  )
+                else
+                  ...List.generate(task.subtasks.length, (i) {
+                    final st = task.subtasks[i];
+                    return CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: st.done,
+                      title: Text(
+                        st.title,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          decoration: st.done ? TextDecoration.lineThrough : null,
+                        ),
+                      ),
+                      onChanged: (_) {
+                        _ctrl.toggleSubtask(task, i);
+                        setLocal(() {});
+                      },
+                    );
+                  }),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        key: ValueKey('subtask-input-${task.subtasks.length}'),
+                        onChanged: (v) => draftTitle = v,
+                        decoration: InputDecoration(
+                          hintText: ctx.tr('Yeni alt adım ekle...'),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () {
+                        if (draftTitle.trim().isEmpty) return;
+                        _ctrl.addSubtask(task, draftTitle);
+                        draftTitle = '';
+                        setLocal(() {});
+                      },
+                      child: Text(ctx.tr('Ekle')),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _showEditTaskDialog(Task task) async {
@@ -2602,6 +2738,8 @@ class _HomePageState extends State<HomePage> {
                       _ctrl.skipTaskTurn(task);
                     } else if (value == 'transfer') {
                       await _showTransferTurnDialog(task);
+                    } else if (value == 'subtasks') {
+                      await _showSubtasksSheet(task);
                     } else if (value == 'edit') {
                       await _showEditTaskDialog(task);
                     } else if (value == 'delete') {
@@ -2621,7 +2759,12 @@ class _HomePageState extends State<HomePage> {
                     if (_activeGroupId == null && task.members.length > 1)
                       PopupMenuItem(
                         value: 'transfer',
-                        child: Text(context.tr('Sırayı devret (Takas)')),
+                        child: Text(context.tr('Görev devri (Takas)')),
+                      ),
+                    if (_activeGroupId == null)
+                      PopupMenuItem(
+                        value: 'subtasks',
+                        child: Text(context.tr('Alt adımlar (Checklist)')),
                       ),
                     if (_activeGroupId == null)
                       PopupMenuItem(
@@ -2643,6 +2786,31 @@ class _HomePageState extends State<HomePage> {
                 style: TextStyle(
                   fontSize: 12.5,
                   color: AppColors.inkSecondary(context),
+                ),
+              ),
+            ],
+            if (task.subtasks.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => _showSubtasksSheet(task),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.checklist_rounded,
+                      size: 15,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Alt adımlar: ${task.completedSubtasksCount}/${task.subtasks.length}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -2774,13 +2942,28 @@ class _HomePageState extends State<HomePage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 110),
       children: [
-        Text(
-          context.tr('Görev Geçmişi'),
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: AppColors.ink(context),
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                context.tr('Görev Geçmişi'),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink(context),
+                ),
+              ),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: () => showWeeklyReportSheet(
+                context,
+                controller: _ctrl,
+                workspaceName: context.tr('Kişisel Çalışma Alanı'),
+              ),
+              icon: const Icon(Icons.assessment_outlined, size: 17),
+              label: Text(context.tr('Haftalık Rapor')),
+            ),
+          ],
         ),
         const SizedBox(height: 4),
         Text(
@@ -3356,6 +3539,48 @@ class _HomePageState extends State<HomePage> {
                     fontStyle: FontStyle.italic,
                   ),
                 ),
+                if (_ctrl.computeMemberBadges(activeProfile).isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    children: _ctrl
+                        .computeMemberBadges(activeProfile)
+                        .map(
+                          (badge) => Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.secondarySurface(context),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.workspace_premium_outlined,
+                                  size: 13,
+                                  color: AppColors.secondary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  badge,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.secondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Wrap(
                   spacing: 8,
@@ -3366,6 +3591,36 @@ class _HomePageState extends State<HomePage> {
                       onPressed: () => _editMemberProfile(activeProfile),
                       icon: const Icon(Icons.edit_note_rounded, size: 20),
                       label: Text(context.tr('Profili Düzenle')),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        final onLeave = _ctrl.toggleMemberLeave(activeProfile.name);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              onLeave
+                                  ? context.tr(
+                                      '${activeProfile.name} izinli olarak işaretlendi; bekleyen sıralar yeniden dengelendi.',
+                                    )
+                                  : context.tr(
+                                      '${activeProfile.name} tekrar aktif göreve açıldı.',
+                                    ),
+                            ),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      },
+                      icon: Icon(
+                        activeProfile.isOnLeave
+                            ? Icons.event_available_outlined
+                            : Icons.event_busy_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                        context.tr(
+                          activeProfile.isOnLeave ? 'İzinden Dön' : 'İzinli İşaretle',
+                        ),
+                      ),
                     ),
                     OutlinedButton.icon(
                       onPressed: toggleAppThemeMode,

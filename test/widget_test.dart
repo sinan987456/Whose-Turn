@@ -591,4 +591,54 @@ void main() {
     expect(jsonText, contains('"proofPhotoRetentionDays": 7'));
     expect(jsonText, contains('Fırın temizliği'));
   });
+
+  test('AppController handles leave mode, task handover audit, subtasks, weekly report, CSV, and badges', () {
+    final controller = AppController(enableFirebaseSync: false);
+    addTearDown(controller.dispose);
+
+    controller.addMember(
+      MemberProfile(
+        name: 'Sinan',
+        color: profileColors[1],
+        role: 'Backend Geliştirici',
+      ),
+    );
+    final task = controller.tasks.first;
+    final originalAssignee = task.currentMember;
+    final target = originalAssignee == 'Sinan'
+        ? controller.primaryUserName
+        : 'Sinan';
+
+    // Formal handover / swap creates an audit log entry
+    final swapped = controller.swapTaskWith(
+      task,
+      target,
+      reason: 'Sınav haftası',
+    );
+    expect(swapped, isTrue);
+    expect(task.currentMember, target);
+    expect(controller.history.first.task, contains('[Devir]'));
+    expect(controller.history.first.note, 'Sınav haftası');
+
+    // Subtasks
+    controller.addSubtask(task, 'Malzemeleri hazırla');
+    expect(task.subtasks.length, 1);
+    controller.toggleSubtask(task, 0);
+    expect(task.completedSubtasksCount, 1);
+
+    // Leave mode skips on-leave member during turn balancing
+    final onLeave = controller.toggleMemberLeave(target);
+    expect(onLeave, isTrue);
+    expect(controller.suggestFairestAssignee(), isNot(target));
+
+    // Weekly report & CSV audit export
+    final report = controller.buildWeeklySummaryReport(workspaceName: 'Ekip 01');
+    expect(report, contains('HAFTALIK ADALET'));
+    expect(report, contains('Ekip 01'));
+    expect(report, contains('[İzinli]'));
+
+    final csv = controller.buildHistoryCsvExport();
+    expect(csv, contains('Tarih,Gorev,Uye,Efor,Puan,Etiketler,Not'));
+    expect(csv, contains('[Devir]'));
+  });
 }

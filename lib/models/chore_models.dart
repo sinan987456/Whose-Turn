@@ -67,6 +67,7 @@ class MemberProfile {
     this.bio = 'Ev işlerinde düzenli ve sorumluluk sahibiyim.',
     List<String>? skills,
     List<MemberPerformanceRating>? performanceRatings,
+    this.isOnLeave = false,
     DateTime? joinedAt,
   }) : memberId = (memberId != null && memberId.trim().isNotEmpty)
            ? memberId.trim().toUpperCase()
@@ -83,6 +84,7 @@ class MemberProfile {
   String bio;
   List<String> skills;
   List<MemberPerformanceRating> performanceRatings;
+  bool isOnLeave;
   DateTime joinedAt;
 
   String get avatarText => name.isNotEmpty ? name[0].toUpperCase() : '?';
@@ -104,6 +106,7 @@ class MemberProfile {
     'bio': bio,
     'skills': skills,
     'performanceRatings': performanceRatings.map((r) => r.toMap()).toList(),
+    'isOnLeave': isOnLeave,
     'joinedAt': Timestamp.fromDate(joinedAt),
   };
 
@@ -124,9 +127,24 @@ class MemberProfile {
           .whereType<Map<String, dynamic>>()
           .map(MemberPerformanceRating.fromMap)
           .toList(),
+      isOnLeave: map['isOnLeave'] == true,
       joinedAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
     );
   }
+}
+
+class TaskSubtask {
+  TaskSubtask({required this.title, this.done = false});
+
+  String title;
+  bool done;
+
+  Map<String, dynamic> toMap() => {'title': title, 'done': done};
+
+  factory TaskSubtask.fromMap(Map<String, dynamic> map) => TaskSubtask(
+    title: (map['title'] as String?) ?? '',
+    done: map['done'] == true,
+  );
 }
 
 class Task {
@@ -141,7 +159,8 @@ class Task {
     this.note = '',
     this.dueDate,
     this.recurrence = 'none',
-  });
+    List<TaskSubtask>? subtasks,
+  }) : subtasks = subtasks ?? <TaskSubtask>[];
 
   final String? id;
   final String title;
@@ -153,6 +172,9 @@ class Task {
   String note;
   DateTime? dueDate;
   String recurrence; // 'none' | 'daily' | 'weekly'
+  List<TaskSubtask> subtasks;
+
+  int get completedSubtasksCount => subtasks.where((s) => s.done).length;
 
   String get currentMember =>
       members.isEmpty ? '' : members[turn % members.length];
@@ -170,10 +192,12 @@ class Task {
     'note': note,
     'dueDate': dueDate != null ? Timestamp.fromDate(dueDate!) : null,
     'recurrence': recurrence,
+    'subtasks': subtasks.map((s) => s.toMap()).toList(),
   };
 
   factory Task.fromMap(String id, Map<String, dynamic> map) {
     final rawMembers = (map['members'] as List<dynamic>? ?? const []);
+    final rawSubtasks = (map['subtasks'] as List<dynamic>? ?? const []);
     final rawDue = map['dueDate'];
     return Task(
       id: id,
@@ -186,6 +210,10 @@ class Task {
       note: (map['note'] as String?) ?? '',
       dueDate: rawDue is Timestamp ? rawDue.toDate() : null,
       recurrence: (map['recurrence'] as String?) ?? 'none',
+      subtasks: rawSubtasks
+          .whereType<Map>()
+          .map((s) => TaskSubtask.fromMap(Map<String, dynamic>.from(s)))
+          .toList(),
     );
   }
 }
