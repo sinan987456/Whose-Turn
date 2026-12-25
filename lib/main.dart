@@ -1177,33 +1177,48 @@ class _HomePageState extends State<HomePage> {
           ),
           floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           floatingActionButton: Tooltip(
-            message: context.tr('Asistan'),
+            message: context.tr('Chatbot'),
             child: Container(
               key: const Key('ai-chatbot-fab'),
-              width: 58,
-              height: 58,
+              height: 48,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
+                borderRadius: BorderRadius.circular(24),
                 gradient: AppColors.violetGradient,
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.violet.withValues(alpha: .38),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
+                    color: AppColors.violet.withValues(alpha: .36),
+                    blurRadius: 14,
+                    offset: const Offset(0, 5),
                   ),
                 ],
               ),
               child: Material(
                 color: Colors.transparent,
-                shape: const CircleBorder(),
+                borderRadius: BorderRadius.circular(24),
                 child: InkWell(
-                  customBorder: const CircleBorder(),
+                  borderRadius: BorderRadius.circular(24),
                   onTap: _openActiveAiChatbot,
-                  child: const Center(
-                    child: Icon(
-                      Icons.chat_bubble_outline_rounded,
-                      color: Colors.white,
-                      size: 25,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 15),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                        SizedBox(width: 7),
+                        Text(
+                          'Chatbot',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.1,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
