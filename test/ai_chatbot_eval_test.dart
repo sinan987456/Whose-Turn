@@ -41,6 +41,17 @@ void main() {
     );
     expect(followUp.usedTools, contains('suggest_next_assignee'));
     expect(followUp.text, contains('Sinan'));
+
+    // Direct member completion check ("emre görevini yaptı mı")
+    final memberCheck = await service.ask(
+      question: 'emre görevini yaptı mı',
+      contextData: ctx,
+      now: now,
+    );
+    expect(memberCheck.usedTools, contains('get_member_profile_report'));
+    expect(memberCheck.text, contains('Emre'));
+    expect(memberCheck.text, contains('5 görevden 4 tanesini tamamladı'));
+    expect(memberCheck.text, contains('Fırın temizliği'));
   });
 
   test('AiChatbotService executes Gemini functionCall loop with KVKK anonymization', () async {

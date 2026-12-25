@@ -157,7 +157,7 @@ class AiChatbotService {
     _KnowledgeEntry(
       id: 'guide_kitchen',
       title: 'Mutfak & Ev Görevleri Zorluk Rehberi',
-      keywords: ['ev', 'ev görev', 'mutfak', 'fırın', 'buzdolabı', 'bulaşık', 'çöp', 'banyo', 'süpür', 'temizlik'],
+      keywords: ['ev işi', 'ev görev', 'mutfak', 'fırın', 'buzdolabı', 'bulaşık', 'çöp', 'banyo', 'süpür', 'temizlik'],
       content:
           'Ev görevleri efor rehberi: Çöpü çıkar (1), Bulaşık / Çamaşır (2), Market (3), Fırın / Banyo / Mutfak temizliği (4), Derin temizlik (5).',
     ),
@@ -1129,25 +1129,10 @@ class AiChatbotService {
       );
     }
 
-    // 3. Specific member profile question ("Emre'nin performansı nasıl?", "Sinan kaç görev yaptı?")
+    // 3. Any question about a specific member ("emre görevini yaptı mı", "Emre'nin performansı nasıl?", "Sinan kaç görev yaptı?")
     final mentionedMember = _findMentionedMember(q, contextData.members);
     if (mentionedMember != null &&
-        _matchesAny(q, const [
-          'analiz',
-          'rapor',
-          'nasıl',
-          'neler yaptı',
-          'kaç görev',
-          'kaç efor',
-          'puanı',
-          'yıldızı',
-          'durumu',
-          'profili',
-          'karnesi',
-          'özeti',
-          'ne var',
-          'sıradaki görev',
-        ])) {
+        !_matchesAny(q, const ['en çok', 'en az', 'proje için', 'projesi için'])) {
       usedTools.add('get_member_profile_report');
       final res = executeTool(
         'get_member_profile_report',
@@ -1155,6 +1140,9 @@ class AiChatbotService {
         contextData,
         now: now,
       );
+      final name = res['member'] as String;
+      final completed = res['completedTasks'] as int? ?? 0;
+      final effort = res['totalEffort'] as int? ?? 0;
       final rating = res['performanceAverage'];
       final ratingCount = res['performanceRatingCount'] as int? ?? 0;
       final topTags = (res['topTags'] as List<dynamic>).cast<String>();
@@ -1163,11 +1151,59 @@ class AiChatbotService {
           ? '${(rating as num).toStringAsFixed(1)}★ ($ratingCount oy)'
           : 'henüz puanlanmamış';
 
+      // Direct completion check ("emre görevini yaptı mı", "sinan bitirdi mi", "zeynep tamamladı mı")
+      if (_matchesAny(q, const [
+            'yaptı mı',
+            'tamamladı mı',
+            'bitirdi mi',
+            'görevini',
+            'görevlerini',
+            'boşta mı',
+            'ne yaptı',
+            'neler yaptı',
+          ]) &&
+          !_matchesAny(q, const ['analiz', 'rapor', 'özet', 'performans'])) {
+        final total = completed + pending.length;
+        if (completed > 0 && pending.isNotEmpty) {
+          return ChatbotReply(
+            text:
+                '$name $total görevden $completed tanesini tamamladı ($effort efor); bekleyen ${pending.length} görevi var (${pending.join(', ')}).',
+            usedTools: usedTools,
+            retrievedSources: sources,
+            sourceLabel: 'Yerel Asistan',
+          );
+        }
+        if (completed == 0 && pending.isNotEmpty) {
+          return ChatbotReply(
+            text:
+                '$name henüz görev tamamlamadı; üzerinde bekleyen ${pending.length} görev var (${pending.join(', ')}).',
+            usedTools: usedTools,
+            retrievedSources: sources,
+            sourceLabel: 'Yerel Asistan',
+          );
+        }
+        if (completed > 0 && pending.isEmpty) {
+          return ChatbotReply(
+            text:
+                '$name tüm görevlerini tamamladı ($completed görev, $effort efor); şu an bekleyen görevi yok.',
+            usedTools: usedTools,
+            retrievedSources: sources,
+            sourceLabel: 'Yerel Asistan',
+          );
+        }
+        return ChatbotReply(
+          text: '$name için şu an bekleyen veya tamamlanan görev kaydı yok.',
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Asistan',
+        );
+      }
+
       // Answer targeted sub-questions in a single sentence
       if (_matchesAny(q, const ['puanı', 'yıldızı']) &&
           !_matchesAny(q, const ['analiz', 'rapor', 'özet'])) {
         return ChatbotReply(
-          text: '${res['member']} performans puanı: $ratingText.',
+          text: '$name performans puanı: $ratingText.',
           usedTools: usedTools,
           retrievedSources: sources,
           sourceLabel: 'Yerel Asistan',
@@ -1177,7 +1213,7 @@ class AiChatbotService {
           !_matchesAny(q, const ['analiz', 'rapor', 'özet'])) {
         return ChatbotReply(
           text:
-              '${res['member']} şimdiye kadar ${res['completedTasks']} görev tamamladı (${res['totalEffort']} efor, %${res['effortSharePercent']} pay).',
+              '$name şimdiye kadar $completed görev tamamladı ($effort efor, %${res['effortSharePercent']} pay).',
           usedTools: usedTools,
           retrievedSources: sources,
           sourceLabel: 'Yerel Asistan',
@@ -1190,7 +1226,7 @@ class AiChatbotService {
           : '';
       return ChatbotReply(
         text:
-            '${res['member']}: ${res['completedTasks']} görev, ${res['totalEffort']} efor (%${res['effortSharePercent']} pay) · Puan: $ratingText$tagsPart.$pendingPart',
+            '$name: $completed görev, $effort efor (%${res['effortSharePercent']} pay) · Puan: $ratingText$tagsPart.$pendingPart',
         usedTools: usedTools,
         retrievedSources: sources,
         sourceLabel: 'Yerel Asistan',
@@ -1590,6 +1626,21 @@ class AiChatbotService {
       final nameLower = m.name.trim().toLowerCase();
       if (nameLower.length >= 2 && lowerQuestion.contains(nameLower)) {
         return m;
+      }
+    }
+    // Also match first name or username stem (e.g. "emre" -> "Eemre8896" or "Emre Eryılmaz")
+    final tokens = lowerQuestion
+        .split(RegExp(r"[\s,?!.;:'’]+"))
+        .where((t) => t.length >= 3)
+        .toList();
+    for (final m in members) {
+      final nameLower = m.name.trim().toLowerCase();
+      final firstWord = nameLower.split(RegExp(r'\s+')).first;
+      for (final token in tokens) {
+        if (firstWord == token ||
+            (token.length >= 4 && nameLower.contains(token))) {
+          return m;
+        }
       }
     }
     return null;
