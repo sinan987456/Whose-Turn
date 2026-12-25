@@ -210,6 +210,34 @@ class AiChatbotService {
       content:
           'Ev veya proje ekibinde anlaşmazlıkları önlemek için zor görevleri (4-5 efor) tek kişiye yığmak yerine haftalık planda efor yüküne göre dağıtın, tamamlarken hızlı etiket ve kısa not bırakın.',
     ),
+    _KnowledgeEntry(
+      id: 'guide_app_overview',
+      title: 'Sıra Kimde? Hakkında',
+      keywords: ['uygulama ne', 'ne işe yarar', 'whose turn', 'sıra kimde nedir'],
+      content:
+          'Sıra Kimde?, ev arkadaşları ve proje ekiplerinin ortak görevlerini zorluk puanına (1-5 efor) göre adil dağıtmasını, takip etmesini ve performans puanlamasını sağlar.',
+    ),
+    _KnowledgeEntry(
+      id: 'guide_groups',
+      title: 'Grup Oluşturma ve Katılma',
+      keywords: ['grup kur', 'grup oluştur', 'yeni grup', 'gruba katıl'],
+      content:
+          'Alt menüdeki Gruplar sekmesinden yeni grup oluşturabilir, 6 haneli davet koduyla mevcut bir gruba katılabilir veya herkese açık projeleri keşfedebilirsin.',
+    ),
+    _KnowledgeEntry(
+      id: 'guide_leave',
+      title: 'İzinli Modu ve Görev Devri',
+      keywords: ['izinli', 'izinden dön', 'müsait değil', 'tatil', 'mazeret'],
+      content:
+          'Profilim ekranındaki "İzinli İşaretle" butonuyla sebep belirterek izinli olabilirsin; bekleyen sıralar otomatik diğer aktif üyelere dengelenir.',
+    ),
+    _KnowledgeEntry(
+      id: 'guide_task_ops',
+      title: 'Görev Ekleme, Silme, Yorum ve Takvim',
+      keywords: ['görev ekle', 'görev sil', 'geri al', 'alt adım', 'takvim', 'yorum'],
+      content:
+          'Ortadaki + butonuyla görev ekleyebilir, görev menüsünden devir, alt adım veya yorum ekleyebilir, sildiğin görevi 4 saniye içinde "Geri Al" ile kurtarabilirsin.',
+    ),
   ];
 
   static final List<Map<String, dynamic>> _geminiToolDeclarations = [
@@ -950,15 +978,68 @@ class AiChatbotService {
       );
     }
 
-    // 0c. Direct active task status lookup ("Fırın temizliği şu an kimde?", "API dokümantasyonu kimin?")
+    // 0c. Direct active task status lookup ("Fırın temizliği şu an kimde?", "Bulaşıklar kimde?")
     final mentionedTask = _findMentionedTask(q, contextData.tasks);
     if (mentionedTask != null &&
-        _matchesAny(q, const ['şu an kimde', 'kimde', 'kimin', 'kime ait', 'durumu']) &&
+        _matchesAny(q, const ['şu an kimde', 'kimde', 'kimin', 'kime ait', 'durumu', 'kim yapacak', 'kim atacak']) &&
         !_matchesAny(q, const ['düşmeli', 'yapmalı', 'öner', 'kaç efor', 'zor mu', 'kolay mı', 'sıradaki'])) {
       usedTools.add('analyze_task_queue');
       return ChatbotReply(
         text:
             '"${mentionedTask.title}" şu an ${mentionedTask.currentAssignee} üzerinde (${mentionedTask.effortPoints}/5 efor).',
+        usedTools: usedTools,
+        retrievedSources: sources,
+        sourceLabel: 'Yerel Asistan',
+      );
+    }
+
+    // 0d. Team roster query ("Ekipte kimler var?", "Kaç kişiyiz?")
+    if (_matchesAny(q, const ['kimler var', 'ekipte kim', 'kaç kişi', 'üyeler kim', 'ekip üyeleri'])) {
+      usedTools.add('get_workload_summary');
+      if (contextData.members.isEmpty) {
+        return ChatbotReply(
+          text: 'Ekipte henüz kayıtlı üye yok.',
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Asistan',
+        );
+      }
+      final list = contextData.members
+          .map((m) => '${m.name} (${m.totalEffort} efor)')
+          .join(', ');
+      return ChatbotReply(
+        text: 'Ekipte ${contextData.members.length} kişi var: $list.',
+        usedTools: usedTools,
+        retrievedSources: sources,
+        sourceLabel: 'Yerel Asistan',
+      );
+    }
+
+    // 0e. General "what tasks are pending / what should I do today?" query
+    if (_matchesAny(q, const [
+      'hangi görevler',
+      'görevler ne',
+      'bugün ne yap',
+      'ne yapmalıyım',
+      'bekleyen görev',
+      'sıra kimde',
+      'neler var',
+    ])) {
+      usedTools.add('analyze_task_queue');
+      if (contextData.tasks.isEmpty) {
+        return ChatbotReply(
+          text: 'Şu an bekleyen aktif görev yok; ortadaki + butonuyla yeni görev ekleyebilirsin.',
+          usedTools: usedTools,
+          retrievedSources: sources,
+          sourceLabel: 'Yerel Asistan',
+        );
+      }
+      final list = contextData.tasks
+          .take(5)
+          .map((t) => '${t.title} → ${t.currentAssignee} (${t.effortPoints}/5)')
+          .join('\n• ');
+      return ChatbotReply(
+        text: 'Aktif görev sırası:\n• $list',
         usedTools: usedTools,
         retrievedSources: sources,
         sourceLabel: 'Yerel Asistan',
@@ -1482,6 +1563,20 @@ class AiChatbotService {
       final titleLower = t.title.trim().toLowerCase();
       if (titleLower.length >= 3 && lowerQuestion.contains(titleLower)) {
         return t;
+      }
+    }
+    // Partial distinctive keyword match (e.g. "bulaşık" -> "Bulaşıkları yıka")
+    const stopWords = {'görev', 'görevi', 'temizliği', 'temizle', 'hazırla', 'kontrolü'};
+    for (final t in tasks) {
+      final words = t.title
+          .toLowerCase()
+          .split(RegExp(r'[\s,/&]+'))
+          .where((w) => w.length >= 4 && !stopWords.contains(w));
+      for (final w in words) {
+        final stem = w.length >= 6 ? w.substring(0, 5) : w;
+        if (lowerQuestion.contains(stem)) {
+          return t;
+        }
       }
     }
     return null;
