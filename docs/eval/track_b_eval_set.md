@@ -1,9 +1,9 @@
 # Track B Draft Evaluation Set (Whose Turn AI Assistant)
 
 - **Team:** T01 — Emre Eryılmaz (`2411011023`), Sinan Aslan (`2411011046`)
-- **Track:** Track B — Generative AI (Gemini 2.5 Flash Function Calling with 8 Tools + Multi-Turn Memory + 12-Document Mini-RAG + KVKK Anonymization)
+- **Track:** Track B — Generative AI (Gemini 2.5 Flash Function Calling with 12 Tools [8 Read + 4 Live Write] + Multi-Turn Memory + 16-Document Mini-RAG + KVKK Anonymization)
 - **Shared Eval Runner (In-App & CI):** `lib/ai_eval_runner.dart` · In-App Live Dashboard: `lib/ai_eval_sheet.dart` · CI Test: `test/ai_chatbot_eval_test.dart`
-- **Dataset Size:** **30 evaluation questions** across 7 categories (plus multi-turn follow-up & Gemini HTTP mock KVKK test).
+- **Dataset Size:** **30 evaluation questions** across 7 categories (plus multi-turn follow-up, 5/5 live write-action tool tests, and Gemini HTTP mock KVKK test).
 - **Current Pass Rate:** **30 / 30 (100%)** overall · **30 / 30 (100%)** tool-routing accuracy (verified both inside the app via the AI Eval dashboard and in CI via `flutter test test/ai_chatbot_eval_test.dart`).
 
 ## Category Breakdown
