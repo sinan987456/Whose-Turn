@@ -102,6 +102,40 @@ class ChatbotReply {
   final ChatbotSuggestedAction suggestedAction;
 }
 
+/// Live in-app mutation callbacks executed when the chatbot invokes write tools.
+class ChatbotActionCallbacks {
+  const ChatbotActionCallbacks({
+    this.onCreateTask,
+    this.onReassignTask,
+    this.onCompleteTask,
+    this.onBalanceTurns,
+    this.onSetMemberLeave,
+  });
+
+  final Future<String> Function({
+    required String title,
+    String? assignee,
+    int? effort,
+    String? category,
+  })? onCreateTask;
+
+  final Future<String> Function({
+    required String taskTitle,
+    required String targetMember,
+    String reason,
+  })? onReassignTask;
+
+  final Future<String> Function({required String taskTitle})? onCompleteTask;
+
+  final Future<String> Function()? onBalanceTurns;
+
+  final Future<String> Function({
+    required String memberName,
+    required bool onLeave,
+    String reason,
+  })? onSetMemberLeave;
+}
+
 class _KnowledgeEntry {
   const _KnowledgeEntry({
     required this.id,
@@ -325,6 +359,86 @@ class AiChatbotService {
           'Inspects the active task queue to find the hardest pending tasks, overloaded members in the queue, and whether turn rebalancing is needed.',
       'parameters': {'type': 'OBJECT', 'properties': <String, dynamic>{}},
     },
+    {
+      'name': 'create_task',
+      'description':
+          'Creates a new task directly in the app, auto-classifying its effort (1-5) and category, and assigning it to the specified member or fairest lowest-effort member.',
+      'parameters': {
+        'type': 'OBJECT',
+        'properties': {
+          'title': {
+            'type': 'STRING',
+            'description': 'Short title of the new task to add.',
+          },
+          'assignee': {
+            'type': 'STRING',
+            'description': 'Optional member name or alias to assign first.',
+          },
+        },
+        'required': ['title'],
+      },
+    },
+    {
+      'name': 'reassign_task',
+      'description':
+          'Transfers/hands over an existing active task directly to another team member with an audit log.',
+      'parameters': {
+        'type': 'OBJECT',
+        'properties': {
+          'task_title': {
+            'type': 'STRING',
+            'description': 'Title of the active task to reassign.',
+          },
+          'target_member': {
+            'type': 'STRING',
+            'description': 'Name or alias of the member to receive the task.',
+          },
+          'reason': {
+            'type': 'STRING',
+            'description': 'Optional short handover reason.',
+          },
+        },
+        'required': ['task_title', 'target_member'],
+      },
+    },
+    {
+      'name': 'complete_task',
+      'description':
+          'Marks an existing active task as completed directly in the app and advances the turn fairly.',
+      'parameters': {
+        'type': 'OBJECT',
+        'properties': {
+          'task_title': {
+            'type': 'STRING',
+            'description': 'Title of the active task to mark completed.',
+          },
+        },
+        'required': ['task_title'],
+      },
+    },
+    {
+      'name': 'set_member_leave',
+      'description':
+          'Marks a team member as on-leave (or active again) directly in the app and rebalances pending turns.',
+      'parameters': {
+        'type': 'OBJECT',
+        'properties': {
+          'member_name': {
+            'type': 'STRING',
+            'description': 'Name or alias of the team member.',
+          },
+          'on_leave': {
+            'type': 'BOOLEAN',
+            'description': 'True to mark on leave, false to mark active again.',
+          },
+          'reason': {
+            'type': 'STRING',
+            'description': 'Optional short reason for leave.',
+          },
+        },
+        'required': ['member_name', 'on_leave'],
+      },
+    },
   ];
 
   Future<ChatbotReply> ask({
@@ -333,6 +447,7 @@ class AiChatbotService {
     List<ChatTurn> conversationHistory = const <ChatTurn>[],
     String apiKey = '',
     DateTime? now,
+    ChatbotActionCallbacks? actions,
   }) async {
     final cleanQuestion = question.trim();
     if (cleanQuestion.isEmpty) {
@@ -355,6 +470,7 @@ class AiChatbotService {
           conversationHistory: conversationHistory,
           apiKey: trimmedKey,
           now: referenceNow,
+          actions: actions,
         );
       } catch (_) {
         // Fall back seamlessly to deterministic tool-calling + RAG engine.
@@ -366,6 +482,7 @@ class AiChatbotService {
       contextData: contextData,
       conversationHistory: conversationHistory,
       now: referenceNow,
+      actions: actions,
     );
   }
 
@@ -744,6 +861,7 @@ class AiChatbotService {
     required List<ChatTurn> conversationHistory,
     required String apiKey,
     required DateTime now,
+    ChatbotActionCallbacks? actions,
   }) async {
     final nameToAlias = <String, String>{};
     final aliasToName = <String, String>{};
@@ -873,13 +991,28 @@ class AiChatbotService {
         final name = (fn['name'] as String?) ?? '';
         final args = (fn['args'] as Map<String, dynamic>?) ?? const {};
         if (!usedTools.contains(name)) usedTools.add(name);
-        final toolResult = executeTool(
-          name,
-          args,
-          contextData,
-          now: now,
-          nameToAlias: nameToAlias,
-        );
+        Map<String, dynamic> toolResult;
+        if (const {
+          'create_task',
+          'reassign_task',
+          'complete_task',
+          'set_member_leave',
+        }.contains(name)) {
+          toolResult = await _executeWriteTool(
+            name: name,
+            args: args,
+            actions: actions,
+            aliasToName: aliasToName,
+          );
+        } else {
+          toolResult = executeTool(
+            name,
+            args,
+            contextData,
+            now: now,
+            nameToAlias: nameToAlias,
+          );
+        }
         if (name == 'plan_weekly_schedule' ||
             (name == 'analyze_task_queue' &&
                 toolResult['needsRebalance'] == true)) {
@@ -905,15 +1038,183 @@ class AiChatbotService {
     throw StateError('Gemini tool loop exceeded max rounds');
   }
 
-  ChatbotReply _askDeterministic({
+  Future<Map<String, dynamic>> _executeWriteTool({
+    required String name,
+    required Map<String, dynamic> args,
+    required ChatbotActionCallbacks? actions,
+    required Map<String, String> aliasToName,
+  }) async {
+    String unmask(String? raw) {
+      var out = (raw ?? '').trim();
+      for (final e in aliasToName.entries) {
+        out = out.replaceAll(e.key, e.value);
+      }
+      return out;
+    }
+
+    switch (name) {
+      case 'create_task':
+        final title = unmask(args['title'] as String?);
+        final assignee = unmask(args['assignee'] as String?);
+        if (actions?.onCreateTask == null) {
+          return {'ok': false, 'message': 'Bu ekranda doğrudan görev ekleme desteklenmiyor.'};
+        }
+        final assessment = analyzeTaskEffort(title);
+        final msg = await actions!.onCreateTask!(
+          title: title,
+          assignee: assignee.isEmpty ? null : assignee,
+          effort: assessment.effort,
+          category: assessment.suggestedCategory,
+        );
+        return {'ok': true, 'message': msg};
+
+      case 'reassign_task':
+        final taskTitle = unmask(args['task_title'] as String?);
+        final target = unmask(args['target_member'] as String?);
+        final reason = unmask(args['reason'] as String?);
+        if (actions?.onReassignTask == null) {
+          return {'ok': false, 'message': 'Bu ekranda doğrudan görev devri desteklenmiyor.'};
+        }
+        final msg = await actions!.onReassignTask!(
+          taskTitle: taskTitle,
+          targetMember: target,
+          reason: reason,
+        );
+        return {'ok': true, 'message': msg};
+
+      case 'complete_task':
+        final taskTitle = unmask(args['task_title'] as String?);
+        if (actions?.onCompleteTask == null) {
+          return {'ok': false, 'message': 'Bu ekranda doğrudan görev tamamlama desteklenmiyor.'};
+        }
+        final msg = await actions!.onCompleteTask!(taskTitle: taskTitle);
+        return {'ok': true, 'message': msg};
+
+      case 'set_member_leave':
+        final memberName = unmask(args['member_name'] as String?);
+        final onLeave = args['on_leave'] == true;
+        final reason = unmask(args['reason'] as String?);
+        if (actions?.onSetMemberLeave == null) {
+          return {'ok': false, 'message': 'Bu ekranda izin durumu değiştirme desteklenmiyor.'};
+        }
+        final msg = await actions!.onSetMemberLeave!(
+          memberName: memberName,
+          onLeave: onLeave,
+          reason: reason,
+        );
+        return {'ok': true, 'message': msg};
+
+      default:
+        return {'ok': false, 'message': 'Bilinmeyen işlem.'};
+    }
+  }
+
+  Future<ChatbotReply> _askDeterministic({
     required String question,
     required ChatbotContextData contextData,
     required List<ChatTurn> conversationHistory,
     required DateTime now,
-  }) {
+    ChatbotActionCallbacks? actions,
+  }) async {
     final q = question.toLowerCase().trim();
     final usedTools = <String>[];
     final sources = <String>[];
+
+    // Live in-app write actions (only on imperative commands, never on info questions)
+    final isInfoQuestion = q.contains('?') ||
+        RegExp(r'(^|\s)(mı|mi|mu|mü|kim|kaç|nedir|nasıl)(\s|$)').hasMatch(q) ||
+        q.contains('var mı');
+
+    if (actions != null && !isInfoQuestion) {
+      // A1. Create task ("Market alışverişi görevi ekle", "Yeni görev ekle: Balkon temizliği")
+      if (actions.onCreateTask != null &&
+          _matchesAny(q, const ['görev ekle', 'görevi ekle', 'görev oluştur', 'görevi oluştur', 'ekle:'])) {
+        final member = _findMentionedMember(q, contextData.members);
+        final title = _extractTaskTitleFromCommand(question, member?.name);
+        if (title.length >= 2) {
+          final assessment = analyzeTaskEffort(title);
+          final msg = await actions.onCreateTask!(
+            title: title,
+            assignee: member?.name,
+            effort: assessment.effort,
+            category: assessment.suggestedCategory,
+          );
+          return ChatbotReply(
+            text: msg,
+            usedTools: const ['create_task'],
+            retrievedSources: const <String>[],
+            sourceLabel: 'Uygulama Aksiyonu',
+          );
+        }
+      }
+
+      // A2. Reassign / handover task ("Fırın temizliği görevini Sinan'a devret", "Bulaşıkları Zeynep'e ata")
+      if (actions.onReassignTask != null &&
+          _matchesAny(q, const ['devret', 'ata', 'aktar', 'ver'])) {
+        final task = _findMentionedTask(q, contextData.tasks);
+        final member = _findMentionedMember(q, contextData.members);
+        if (task != null && member != null) {
+          final msg = await actions.onReassignTask!(
+            taskTitle: task.title,
+            targetMember: member.name,
+            reason: 'Chatbot üzerinden devredildi',
+          );
+          return ChatbotReply(
+            text: msg,
+            usedTools: const ['reassign_task'],
+            retrievedSources: const <String>[],
+            sourceLabel: 'Uygulama Aksiyonu',
+          );
+        }
+      }
+
+      // A3. Complete task ("Çöpü çıkar görevini tamamla", "Bulaşıkları bitir")
+      if (actions.onCompleteTask != null &&
+          _matchesAny(q, const ['tamamla', 'tamamlandı yap', 'bitir', 'bitti yap', 'yapıldı yap'])) {
+        final task = _findMentionedTask(q, contextData.tasks);
+        if (task != null) {
+          final msg = await actions.onCompleteTask!(taskTitle: task.title);
+          return ChatbotReply(
+            text: msg,
+            usedTools: const ['complete_task'],
+            retrievedSources: const <String>[],
+            sourceLabel: 'Uygulama Aksiyonu',
+          );
+        }
+      }
+
+      // A4. Set member leave ("Sinan'ı izinli yap", "Sinan izinden döndü")
+      if (actions.onSetMemberLeave != null &&
+          _matchesAny(q, const ['izinli yap', 'izinli işaretle', 'izine çıkar', 'izinden döndü', 'aktif yap'])) {
+        final member = _findMentionedMember(q, contextData.members);
+        if (member != null) {
+          final returning = _matchesAny(q, const ['izinden döndü', 'aktif yap']);
+          final msg = await actions.onSetMemberLeave!(
+            memberName: member.name,
+            onLeave: !returning,
+            reason: returning ? '' : 'Chatbot üzerinden işaretlendi',
+          );
+          return ChatbotReply(
+            text: msg,
+            usedTools: const ['set_member_leave'],
+            retrievedSources: const <String>[],
+            sourceLabel: 'Uygulama Aksiyonu',
+          );
+        }
+      }
+
+      // A5. Balance turns directly ("Sıraları adil dengele", "Sıraları eşitle")
+      if (actions.onBalanceTurns != null &&
+          _matchesAny(q, const ['sıraları dengele', 'adil dengele', 'sıraları eşitle', 'yükleri dengele'])) {
+        final msg = await actions.onBalanceTurns!();
+        return ChatbotReply(
+          text: msg,
+          usedTools: const ['plan_weekly_schedule'],
+          retrievedSources: const <String>[],
+          sourceLabel: 'Uygulama Aksiyonu',
+        );
+      }
+    }
 
     // 0a. Casual greetings, small talk, thanks & help
     if (_isExactOrShortGreeting(q)) {
@@ -1644,6 +1945,44 @@ class AiChatbotService {
       }
     }
     return null;
+  }
+
+  static String _extractTaskTitleFromCommand(String raw, String? memberName) {
+    var out = raw.trim();
+    if (out.contains(':')) {
+      final afterColon = out.split(':').skip(1).join(':').trim();
+      if (afterColon.length >= 2) out = afterColon;
+    }
+    if (memberName != null && memberName.trim().isNotEmpty) {
+      out = out.replaceAll(
+        RegExp(
+          "${RegExp.escape(memberName.trim())}(['’]?[a-zçğıöşü]{1,3})?",
+          caseSensitive: false,
+        ),
+        '',
+      );
+    }
+    const stripPhrases = <String>[
+      'yeni görev ekle',
+      'yeni görev oluştur',
+      'görevini ekle',
+      'görevi ekle',
+      'görev ekle',
+      'görevini oluştur',
+      'görevi oluştur',
+      'görev oluştur',
+      'olarak ekle',
+      'lütfen',
+      'ekler misin',
+      'ekle',
+      'oluştur',
+    ];
+    for (final p in stripPhrases) {
+      out = out.replaceAll(RegExp(RegExp.escape(p), caseSensitive: false), '');
+    }
+    out = out.replaceAll(RegExp(r'\s+'), ' ').replaceAll(RegExp(r'^[\s,:.-]+|[\s,:.-]+$'), '');
+    if (out.isEmpty) return '';
+    return '${out[0].toUpperCase()}${out.substring(1)}';
   }
 
   static bool _matchesAny(String text, List<String> keywords) {

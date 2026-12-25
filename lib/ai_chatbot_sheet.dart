@@ -43,6 +43,7 @@ Future<void> showAiChatbotSheet(
   String geminiApiKey = '',
   VoidCallback? onConfigureApiKey,
   int Function()? onBalanceTurns,
+  ChatbotActionCallbacks? actions,
   AiChatbotService? service,
 }) {
   return showModalBottomSheet<void>(
@@ -57,6 +58,7 @@ Future<void> showAiChatbotSheet(
       geminiApiKey: geminiApiKey,
       onConfigureApiKey: onConfigureApiKey,
       onBalanceTurns: onBalanceTurns,
+      actions: actions,
       service: service ?? AiChatbotService(),
     ),
   );
@@ -69,12 +71,14 @@ class _AiChatbotSheet extends StatefulWidget {
     required this.service,
     this.onConfigureApiKey,
     this.onBalanceTurns,
+    this.actions,
   });
 
   final ChatbotContextData contextData;
   final String geminiApiKey;
   final VoidCallback? onConfigureApiKey;
   final int Function()? onBalanceTurns;
+  final ChatbotActionCallbacks? actions;
   final AiChatbotService service;
 
   @override
@@ -88,12 +92,12 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
   bool _sending = false;
 
   static const List<String> _quickPrompts = <String>[
+    'Market alışverişi görevi ekle',
+    'Sıraları adil dengele',
     'Bu hafta en çok eforu kim harcadı?',
     'Haftalık adil plan çıkar',
     'Kuyrukta dengesizlik var mı?',
-    'En yüksek performans puanı kimde?',
     'Fırın temizliği kime düşmeli?',
-    'Proje için en uygun kişi kim?',
   ];
 
   String get _effectiveApiKey {
@@ -162,6 +166,7 @@ class _AiChatbotSheetState extends State<_AiChatbotSheet> {
         contextData: widget.contextData,
         conversationHistory: historyTurns,
         apiKey: _effectiveApiKey,
+        actions: widget.actions,
       );
       if (!mounted) return;
       setState(() {

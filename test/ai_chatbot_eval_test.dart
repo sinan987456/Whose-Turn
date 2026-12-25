@@ -202,4 +202,90 @@ void main() {
     expect(withLeave.first.candidate.name, 'ActiveDev');
     expect(withLeave.last.reason, contains('İzinli'));
   });
+
+  test('AiChatbotService executes live in-app write actions via tool callbacks', () async {
+    final now = DateTime(2026, 12, 22, 12, 0);
+    final ctx = buildTrackBEvalContext(now);
+    final service = AiChatbotService();
+
+    String? createdTitle;
+    String? reassignedTask;
+    String? reassignedTarget;
+    String? completedTask;
+    String? leaveMember;
+    bool? leaveFlag;
+    var balanced = false;
+
+    final callbacks = ChatbotActionCallbacks(
+      onCreateTask: ({required title, assignee, effort, category}) async {
+        createdTitle = title;
+        return 'Tamam! "$title" eklendi.';
+      },
+      onReassignTask: ({required taskTitle, required targetMember, reason = ''}) async {
+        reassignedTask = taskTitle;
+        reassignedTarget = targetMember;
+        return 'Tamam! "$taskTitle" $targetMember kişisine devredildi.';
+      },
+      onCompleteTask: ({required taskTitle}) async {
+        completedTask = taskTitle;
+        return 'Tamam! "$taskTitle" tamamlandı.';
+      },
+      onSetMemberLeave: ({required memberName, required onLeave, reason = ''}) async {
+        leaveMember = memberName;
+        leaveFlag = onLeave;
+        return 'Tamam! $memberName izin durumu güncellendi.';
+      },
+      onBalanceTurns: () async {
+        balanced = true;
+        return 'Tamam! Sıralar dengelendi.';
+      },
+    );
+
+    final r1 = await service.ask(
+      question: 'Market alışverişi görevi ekle',
+      contextData: ctx,
+      actions: callbacks,
+      now: now,
+    );
+    expect(r1.usedTools, contains('create_task'));
+    expect(createdTitle, 'Market alışverişi');
+
+    final r2 = await service.ask(
+      question: "Fırın temizliği görevini Sinan'a devret",
+      contextData: ctx,
+      actions: callbacks,
+      now: now,
+    );
+    expect(r2.usedTools, contains('reassign_task'));
+    expect(reassignedTask, 'Fırın temizliği');
+    expect(reassignedTarget, 'Sinan');
+
+    final r3 = await service.ask(
+      question: 'Fırın temizliği görevini tamamla',
+      contextData: ctx,
+      actions: callbacks,
+      now: now,
+    );
+    expect(r3.usedTools, contains('complete_task'));
+    expect(completedTask, 'Fırın temizliği');
+
+    final r4 = await service.ask(
+      question: "Sinan'ı izinli yap",
+      contextData: ctx,
+      actions: callbacks,
+      now: now,
+    );
+    expect(r4.usedTools, contains('set_member_leave'));
+    expect(leaveMember, 'Sinan');
+    expect(leaveFlag, isTrue);
+
+    final r5 = await service.ask(
+      question: 'Sıraları adil dengele',
+      contextData: ctx,
+      actions: callbacks,
+      now: now,
+    );
+    expect(r5.usedTools, contains('plan_weekly_schedule'));
+    expect(balanced, isTrue);
+  });
 }

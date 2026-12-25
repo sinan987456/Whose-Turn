@@ -638,6 +638,83 @@ class _HomePageState extends State<HomePage> {
       geminiApiKey: GroupSyncService.geminiApiKey.value,
       onConfigureApiKey: _configureDemoGeminiApiKey,
       onBalanceTurns: _ctrl.balanceTaskTurns,
+      actions: ChatbotActionCallbacks(
+        onCreateTask: ({
+          required String title,
+          String? assignee,
+          int? effort,
+          String? category,
+        }) async {
+          final target = (assignee != null && _memberNames.contains(assignee))
+              ? assignee
+              : _ctrl.suggestFairestAssignee();
+          final eff = effort ?? suggestTaskEffort(title);
+          final cat = category ?? analyzeTaskEffort(title).suggestedCategory;
+          _ctrl.addTask(
+            title: title,
+            firstMember: target,
+            effortPoints: eff,
+            category: cat,
+          );
+          return 'Tamam! "$title" ($eff/5 efor · $cat) eklendi ve $target üzerine atandı.';
+        },
+        onReassignTask: ({
+          required String taskTitle,
+          required String targetMember,
+          String reason = '',
+        }) async {
+          final lower = taskTitle.toLowerCase();
+          final matches = _tasks
+              .where((t) => t.title.toLowerCase().contains(lower) || lower.contains(t.title.toLowerCase()))
+              .toList();
+          if (matches.isEmpty) {
+            return '"$taskTitle" adında aktif görev bulunamadı.';
+          }
+          final task = matches.first;
+          final ok = _ctrl.swapTaskWith(task, targetMember, reason: reason);
+          return ok
+              ? 'Tamam! "${task.title}" görevi $targetMember kişisine devredildi.'
+              : '"${task.title}" zaten $targetMember üzerinde.';
+        },
+        onCompleteTask: ({required String taskTitle}) async {
+          final lower = taskTitle.toLowerCase();
+          final matches = _tasks
+              .where((t) => t.title.toLowerCase().contains(lower) || lower.contains(t.title.toLowerCase()))
+              .toList();
+          if (matches.isEmpty) {
+            return '"$taskTitle" adında aktif görev bulunamadı.';
+          }
+          final task = matches.first;
+          final whoDid = task.currentMember;
+          final nextMember = _ctrl.completeTask(
+            task,
+            effortPoints: task.effortPoints,
+          );
+          return 'Tamam! "${task.title}" ($whoDid) tamamlandı; yeni sıra: ${nextMember ?? '-'}.';
+        },
+        onBalanceTurns: () async {
+          final changed = _ctrl.balanceTaskTurns();
+          return changed > 0
+              ? 'Tamam! $changed görevin sırası en düşük efor yüküne göre adil şekilde dengelendi.'
+              : 'Görev sıraları zaten en dengeli durumda.';
+        },
+        onSetMemberLeave: ({
+          required String memberName,
+          required bool onLeave,
+          String reason = '',
+        }) async {
+          final profile = _getMemberProfile(memberName);
+          if (profile.isOnLeave == onLeave) {
+            return onLeave
+                ? '$memberName zaten izinli görünüyor.'
+                : '$memberName zaten aktif durumda.';
+          }
+          _ctrl.toggleMemberLeave(profile.name, reason: reason);
+          return onLeave
+              ? 'Tamam! ${profile.name} izinli olarak işaretlendi ve bekleyen sıralar yeniden dengelendi.'
+              : 'Tamam! ${profile.name} tekrar aktif göreve açıldı.';
+        },
+      ),
     );
   }
 
