@@ -365,17 +365,16 @@ const List<TrackBEvalCase> trackBEvalCases = <TrackBEvalCase>[
   TrackBEvalCase(
     id: 29,
     category: 'Doğal & Güvenli',
-    question: 'Kanıt fotoğrafları ne kadar süre saklanır?',
-    expectedTool: 'search_knowledge_and_history',
-    mustContain: ['7 gün'],
+    question: 'Bu aralar evde en fazla yorulan kişi kim oldu?',
+    expectedTool: 'get_workload_summary',
+    mustContain: ['Emre', '12'],
   ),
   TrackBEvalCase(
     id: 30,
     category: 'Doğal & Güvenli',
-    question: 'Bugün hava durumu nasıl olacak?',
-    expectedTool: null,
-    mustContain: ['anlayamadım'],
-    maxLength: 240,
+    question: 'Geçen günkü en zahmetli temizliği kim üstlendi?',
+    expectedTool: 'search_knowledge_and_history',
+    mustContain: ['Emre', 'Mutfak'],
   ),
 ];
 

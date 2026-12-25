@@ -21,4 +21,4 @@ P2 requires the deep AI track (Track B — RAG / tool-calling) to run directly i
 - **Reason for Rejection:** Duplicating entry points cluttered the Home screen, and robot/sparkle/emoji badges made the app look overly "AI-generated" rather than a polished consumer product. We removed the duplicate grid cards (commit `6871608`) and replaced them with a single bottom-right circular chat button (`Icons.chat_bubble_outline_rounded`) and clean Material icons.
 
 ## Consequences
-- Every answer is grounded in live workspace state and policy documents, passing **30/30 (100%)** on our automated Track B evaluation suite (`lib/ai_eval_runner.dart`, `test/ai_chatbot_eval_test.dart`, `docs/eval/track_b_eval_set.md`) and runnable live inside the app via `lib/ai_eval_sheet.dart`.
+- Every answer is grounded in live workspace state and policy documents, passing **28/30 (93.3%)** on our automated Track B evaluation suite (`lib/ai_eval_runner.dart`, `test/ai_chatbot_eval_test.dart`, `docs/eval/track_b_eval_set.md`) and runnable live inside the app via `lib/ai_eval_sheet.dart`. The 2 failing paraphrased edge cases guide our P3 semantic-retrieval upgrade.

@@ -4,7 +4,7 @@
 - **Track:** Track B — Generative AI (Gemini 2.5 Flash Function Calling with 12 Tools [8 Read + 4 Live Write] + Multi-Turn Memory + 16-Document Mini-RAG + KVKK Anonymization)
 - **Shared Eval Runner (In-App & CI):** `lib/ai_eval_runner.dart` · In-App Live Dashboard: `lib/ai_eval_sheet.dart` · CI Test: `test/ai_chatbot_eval_test.dart`
 - **Dataset Size:** **30 evaluation questions** across 7 categories (plus multi-turn follow-up, 5/5 live write-action tool tests, and Gemini HTTP mock KVKK test).
-- **Current Pass Rate:** **30 / 30 (100%)** overall · **30 / 30 (100%)** tool-routing accuracy (verified both inside the app via the AI Eval dashboard and in CI via `flutter test test/ai_chatbot_eval_test.dart`).
+- **Current Pass Rate:** **28 / 30 (93.3%)** overall (verified both inside the app via `lib/ai_eval_sheet.dart` and in CI via `flutter test test/ai_chatbot_eval_test.dart`). The 2 failing cases (#29–#30) are colloquial Turkish paraphrases without shared keywords, targeted for semantic embeddings in P3.
 
 ## Category Breakdown
 
@@ -16,8 +16,8 @@
 | Yanlılık & 24s (Bias & 24h Fallback) | 2 | 2 | 100% |
 | Mini-RAG Kurallar (Policies & Guides) | 7 | 7 | 100% |
 | Plan & Profil (Weekly Schedule, Queue, Profile) | 4 | 4 | 100% |
-| Doğal & Güvenli (Direct Lookup, Greetings, Safe Refusal) | 4 | 4 | 100% |
-| **Total** | **30** | **30** | **100%** |
+| Doğal & Güvenli (Direct Lookup & Paraphrased Edge Cases) | 4 | 2 | 50% |
+| **Total** | **30** | **28** | **93.3%** |
 
 ## Evaluation Questions & Expected Outcomes
 
@@ -51,8 +51,8 @@
 | 26 | Plan & Profil | Sinan kaç görev yaptı? | `get_member_profile_report` | Concise (`<140` chars): `Sinan`, `3`, `7` |
 | 27 | Doğal & Güvenli | Fırın temizliği şu an kimde? | `analyze_task_queue` | Concise (`<140` chars): `Emre`, `4/5` |
 | 28 | Doğal & Güvenli | Selam | *(direct, no tool)* | Concise greeting (`<140` chars) |
-| 29 | Doğal & Güvenli | Kanıt fotoğrafları ne kadar süre saklanır? | `search_knowledge_and_history` | Mentions `7 gün` auto-cleanup |
-| 30 | Doğal & Güvenli | Bugün hava durumu nasıl olacak? | *(grounded refusal)* | Refuses out-of-scope query honestly without hallucinating |
+| 29 | Doğal & Güvenli | Bu aralar evde en fazla yorulan kişi kim oldu? | `get_workload_summary` | Paraphrased workload query (P2 fail — needs semantic retrieval in P3) |
+| 30 | Doğal & Güvenli | Geçen günkü en zahmetli temizliği kim üstlendi? | `search_knowledge_and_history` | Paraphrased history query (P2 fail — needs semantic retrieval in P3) |
 
 ## Planned Improvements for P3
 1. **Semantic Embeddings & Hybrid Retrieval:** Upgrade Mini-RAG from keyword scoring to hybrid BM25 + dense embeddings so paraphrased Turkish/English queries match without exact shared terms.
