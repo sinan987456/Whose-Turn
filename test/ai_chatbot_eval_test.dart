@@ -176,5 +176,30 @@ void main() {
     );
 
     expect(projects.first.project.id, 'p2');
+
+    // Synonym matching ("Mobil" matches "Flutter") and on-leave deprioritization
+    final withLeave = AiRecommendationService.rankTeammatesForProject(
+      candidates: const [
+        TeammateCandidate(
+          name: 'OnLeaveStar',
+          role: 'Frontend',
+          skills: ['Flutter'],
+          averageRating: 5.0,
+          ratingCount: 10,
+          isOnLeave: true,
+        ),
+        TeammateCandidate(
+          name: 'ActiveDev',
+          role: 'Geliştirici',
+          skills: ['Flutter'],
+          averageRating: 4.5,
+          ratingCount: 3,
+          isOnLeave: false,
+        ),
+      ],
+      neededSkills: const ['Mobil'],
+    );
+    expect(withLeave.first.candidate.name, 'ActiveDev');
+    expect(withLeave.last.reason, contains('İzinli'));
   });
 }

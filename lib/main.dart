@@ -253,6 +253,7 @@ class _HomePageState extends State<HomePage> {
   String _taskFilter = 'all';
   String _taskSort = 'default';
   String _historyMemberFilter = 'all';
+  String _teamSkillFilter = '';
 
   AppController get _ctrl => widget.controller;
   User? get _user => _ctrl.user;
@@ -3571,6 +3572,26 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         const SizedBox(height: 14),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final skill in const ['', 'Mobil', 'Backend', 'Tasarım', 'Ev']) ...[
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(
+                      skill.isEmpty ? context.tr('Tümü') : context.tr(skill),
+                    ),
+                    selected: _teamSkillFilter == skill,
+                    onSelected: (_) => setState(() => _teamSkillFilter = skill),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
         Builder(
           builder: (context) {
             final efforts = _ctrl.memberEffortTotals();
@@ -3586,9 +3607,14 @@ class _HomePageState extends State<HomePage> {
                       completedTasks:
                           _history.where((h) => h.member == m.name).length,
                       totalEffort: efforts[m.name] ?? 0,
+                      isOnLeave: m.isOnLeave,
                     ),
                   )
                   .toList(),
+              neededSkills: _teamSkillFilter.isEmpty
+                  ? const <String>[]
+                  : <String>[_teamSkillFilter],
+              projectTopic: _teamSkillFilter,
             );
             final orderedMembers = rankedRecs
                 .map((r) => _getMemberProfile(r.candidate.name))
@@ -5239,6 +5265,8 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
   late String _selectedMember;
   int _effortPoints = 2;
   bool _manualEffort = false;
+  bool _manualCategory = false;
+  String _effortReason = '';
   String _category = 'Ev İşi';
   String _recurrence = 'none';
   DateTime? _dueDate;
@@ -5269,8 +5297,13 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
   }
 
   void _onTitleChanged(String value) {
+    final assessment = analyzeTaskEffort(value);
+    _effortReason = assessment.reason;
     if (!_manualEffort) {
-      _effortPoints = suggestTaskEffort(value);
+      _effortPoints = assessment.effort;
+    }
+    if (!_manualCategory && _categories.contains(assessment.suggestedCategory)) {
+      _category = assessment.suggestedCategory;
     }
     setState(() {});
   }
@@ -5329,14 +5362,27 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        'Önerilen zorluk: ${effortDifficultyLabel(_effortPoints)} ($_effortPoints/5)'
-                        '${widget.suggestedMember != null ? ' · Uygun kişi: ${widget.suggestedMember}' : ''}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Önerilen: ${effortDifficultyLabel(_effortPoints)} ($_effortPoints/5) · $_category'
+                            '${widget.suggestedMember != null ? ' · ${widget.suggestedMember}' : ''}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          if (_effortReason.isNotEmpty)
+                            Text(
+                              _effortReason,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.inkSecondary(context),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ],
@@ -5374,7 +5420,12 @@ class _AddTaskDialogState extends State<_AddTaskDialog> {
                   )
                   .toList(),
               onChanged: (value) {
-                if (value != null) setState(() => _category = value);
+                if (value != null) {
+                  setState(() {
+                    _category = value;
+                    _manualCategory = true;
+                  });
+                }
               },
             ),
             const SizedBox(height: 14),

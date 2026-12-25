@@ -9,6 +9,7 @@ class TeammateCandidate {
     this.ratingCount = 0,
     this.completedTasks = 0,
     this.totalEffort = 0,
+    this.isOnLeave = false,
   });
 
   final String name;
@@ -18,6 +19,7 @@ class TeammateCandidate {
   final int ratingCount;
   final int completedTasks;
   final int totalEffort;
+  final bool isOnLeave;
 }
 
 class TeammateRecommendation {
@@ -83,6 +85,30 @@ class AiRecommendationService {
   static const double _priorRating = 3.5;
   static const double _priorWeight = 2.0;
 
+  static const Map<String, List<String>> _skillSynonyms = {
+    'mobil': ['flutter', 'dart', 'android', 'ios'],
+    'frontend': ['flutter', 'ui/ux', 'arayüz', 'web'],
+    'backend': ['api', 'firebase', 'veritabanı', 'sunucu', 'sql'],
+    'tasarım': ['ui/ux', 'figma', 'design', 'arayüz'],
+    'ev': ['temizlik', 'mutfak', 'banyo', 'alışveriş'],
+    'proje': ['rapor', 'sunum', 'test', 'kodlama'],
+  };
+
+  static bool _skillMatches(String candidateSkill, String need) {
+    if (candidateSkill.contains(need) || need.contains(candidateSkill)) {
+      return true;
+    }
+    for (final entry in _skillSynonyms.entries) {
+      final group = [entry.key, ...entry.value];
+      final needInGroup = group.any((g) => need.contains(g) || g.contains(need));
+      final candInGroup = group.any(
+        (g) => candidateSkill.contains(g) || g.contains(candidateSkill),
+      );
+      if (needInGroup && candInGroup) return true;
+    }
+    return false;
+  }
+
   static double smoothedRating(double? average, int count) {
     if (average == null || count <= 0) return _priorRating;
     return ((average * count) + (_priorRating * _priorWeight)) /
@@ -109,13 +135,11 @@ class AiRecommendationService {
           .toList();
       final roleLower = c.role.toLowerCase();
 
-      // 1) Relevance score (0..50)
+      // 1) Relevance score (0..50) with synonym support
       final matched = <String>[];
       for (final need in normalizedNeeds) {
-        final hitSkill = candidateSkills.any(
-          (sk) => sk.contains(need) || need.contains(sk),
-        );
-        final hitRole = roleLower.contains(need) || need.contains(roleLower);
+        final hitSkill = candidateSkills.any((sk) => _skillMatches(sk, need));
+        final hitRole = _skillMatches(roleLower, need);
         if (hitSkill || hitRole) {
           matched.add(need);
         }
@@ -123,8 +147,8 @@ class AiRecommendationService {
       var topicHit = false;
       if (topicLower.isNotEmpty) {
         topicHit =
-            candidateSkills.any(topicLower.contains) ||
-            (roleLower.length >= 3 && topicLower.contains(roleLower));
+            candidateSkills.any((sk) => _skillMatches(sk, topicLower)) ||
+            (roleLower.length >= 3 && _skillMatches(roleLower, topicLower));
       }
 
       double relevanceScore;
@@ -147,13 +171,21 @@ class AiRecommendationService {
         (c.completedTasks * 1.8) + (c.totalEffort * 0.4),
       );
 
-      final totalScore = relevanceScore + ratingScore + activityScore;
+      // 4) Availability adjustment: penalize on-leave members so active teammates rank first
+      final leavePenalty = c.isOnLeave ? 30.0 : 0.0;
+      final totalScore = max(
+        0.0,
+        relevanceScore + ratingScore + activityScore - leavePenalty,
+      );
       final matchPercent = totalScore.round().clamp(15, 99);
 
       final reasons = <String>[];
+      if (c.isOnLeave) {
+        reasons.add('İzinli');
+      }
       if (c.averageRating != null && c.ratingCount > 0) {
         reasons.add(
-          '${c.averageRating!.toStringAsFixed(1)}★ performans (${c.ratingCount} oy)',
+          '${c.averageRating!.toStringAsFixed(1)}★ (${c.ratingCount} oy)',
         );
       } else {
         reasons.add('Yeni üye');
@@ -161,10 +193,10 @@ class AiRecommendationService {
       if (matched.isNotEmpty) {
         reasons.add('${matched.length} beceri eşleşiyor');
       } else if (topicHit) {
-        reasons.add('Rol/alan uyumlu');
+        reasons.add('Alan uyumlu');
       }
       if (c.completedTasks > 0) {
-        reasons.add('${c.completedTasks} tamamlanan görev');
+        reasons.add('${c.completedTasks} görev');
       }
 
       results.add(
