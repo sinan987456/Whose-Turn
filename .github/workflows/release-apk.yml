@@ -50,6 +50,9 @@ jobs:
             echo "$KEY_PROPERTIES_B64" | base64 -d > android/key.properties
           fi
 
+      - name: Install Android SDK CMake 3.22.1
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1"
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -62,3 +65,15 @@ jobs:
           name: whose-turn-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
+
+      - name: Attach signed APK to p2 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view p2 >/dev/null 2>&1; then
+            gh release upload p2 build/app/outputs/flutter-apk/app-release.apk --clobber
+          else
+            gh release create p2 build/app/outputs/flutter-apk/app-release.apk \
+              --title "P2 Release APK — Whose Turn (Team 01)" \
+              --notes "Signed release APK built from latest main for COMP205 P2."
+          fi
