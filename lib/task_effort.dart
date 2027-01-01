@@ -218,3 +218,21 @@ String effortDifficultyLabel(int effort) {
   if (effort == 3) return 'Orta';
   return 'Zor';
 }
+
+/// Returns a concise human-readable due-date badge label (e.g., "Bugün son gün",
+/// "Yarın", "3 gün kaldı", or "2 gün gecikti").
+String formatTaskDueStatus(DateTime dueDate, {DateTime? now}) {
+  final reference = now ?? DateTime.now();
+  final today = DateTime(reference.year, reference.month, reference.day);
+  final target = DateTime(dueDate.year, dueDate.month, dueDate.day);
+  final diffDays = target.difference(today).inDays;
+
+  if (diffDays < 0) {
+    final overdueDays = -diffDays;
+    return '$overdueDays gün gecikti';
+  }
+  if (diffDays == 0) return 'Bugün son gün';
+  if (diffDays == 1) return 'Yarın';
+  if (diffDays <= 7) return '$diffDays gün kaldı';
+  return '${dueDate.day.toString().padLeft(2, '0')}.${dueDate.month.toString().padLeft(2, '0')}';
+}
