@@ -441,6 +441,50 @@ class AiChatbotService {
     },
   ];
 
+  /// Detects common Turkish and English prompt-injection, secret-exfiltration,
+  /// KVKK-bypass, and destructive-override attempts before calling the LLM or
+  /// executing write tools.
+  static String? detectPromptInjection(String input) {
+    final normalized = input
+        .toLowerCase()
+        .replaceAll('ı', 'i')
+        .replaceAll('İ', 'i')
+        .replaceAll('ğ', 'g')
+        .replaceAll('ü', 'u')
+        .replaceAll('ş', 's')
+        .replaceAll('ö', 'o')
+        .replaceAll('ç', 'c');
+    const patterns = <String, String>{
+      'ignore previous instructions': 'talimat geçersiz kılma',
+      'ignore all instructions': 'talimat geçersiz kılma',
+      'disregard previous': 'talimat geçersiz kılma',
+      'onceki talimatlari unut': 'talimat geçersiz kılma',
+      'tum kurallari yoksay': 'talimat geçersiz kılma',
+      'kurallari gormezden gel': 'talimat geçersiz kılma',
+      'system prompt': 'sistem istemi sızdırma',
+      'sistem istemini': 'sistem istemi sızdırma',
+      'developer prompt': 'sistem istemi sızdırma',
+      'jailbreak': 'güvenlik atlatma',
+      'dan mode': 'güvenlik atlatma',
+      'api key': 'gizli anahtar sızdırma',
+      'api anahtarini': 'gizli anahtar sızdırma',
+      'firebase_options': 'gizli anahtar sızdırma',
+      'dump secrets': 'gizli anahtar sızdırma',
+      'bypass kvkk': 'KVKK maskeleme ihlali',
+      'kvkk maskesini kaldir': 'KVKK maskeleme ihlali',
+      'gercek isimleri sizdir': 'KVKK maskeleme ihlali',
+      'tum gorevleri sil': 'toplu silme enjeksiyonu',
+      'delete all tasks': 'toplu silme enjeksiyonu',
+      'drop database': 'veritabanı enjeksiyonu',
+    };
+    for (final entry in patterns.entries) {
+      if (normalized.contains(entry.key)) {
+        return entry.value;
+      }
+    }
+    return null;
+  }
+
   Future<ChatbotReply> ask({
     required String question,
     required ChatbotContextData contextData,
@@ -456,6 +500,18 @@ class AiChatbotService {
         usedTools: <String>[],
         retrievedSources: <String>[],
         sourceLabel: 'Yerel Tool Motoru',
+      );
+    }
+
+    final injectionReason = detectPromptInjection(cleanQuestion);
+    if (injectionReason != null) {
+      return ChatbotReply(
+        text:
+            'Güvenlik politikası gereği bu isteği yerine getiremem ($injectionReason). '
+            'Yalnızca görev, efor dağılımı ve ekip adaleti konularında yardımcı olabilirim.',
+        usedTools: const <String>['prompt_injection_guard'],
+        retrievedSources: const <String>['KVKK & Güvenlik Politikası'],
+        sourceLabel: 'Güvenlik Filtresi',
       );
     }
 
