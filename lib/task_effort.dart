@@ -236,3 +236,71 @@ String formatTaskDueStatus(DateTime dueDate, {DateTime? now}) {
   if (diffDays <= 7) return '$diffDays gün kaldı';
   return '${dueDate.day.toString().padLeft(2, '0')}.${dueDate.month.toString().padLeft(2, '0')}';
 }
+
+/// Immutable summary of task due-date urgency counts across a schedule.
+class TaskScheduleSummary {
+  const TaskScheduleSummary({
+    required this.overdueCount,
+    required this.dueTodayCount,
+    required this.upcomingWeekCount,
+  });
+
+  final int overdueCount;
+  final int dueTodayCount;
+  final int upcomingWeekCount;
+
+  bool get hasUrgent => overdueCount > 0 || dueTodayCount > 0;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TaskScheduleSummary &&
+          runtimeType == other.runtimeType &&
+          overdueCount == other.overdueCount &&
+          dueTodayCount == other.dueTodayCount &&
+          upcomingWeekCount == other.upcomingWeekCount;
+
+  @override
+  int get hashCode =>
+      Object.hash(overdueCount, dueTodayCount, upcomingWeekCount);
+
+  @override
+  String toString() =>
+      'TaskScheduleSummary(overdueCount: $overdueCount, dueTodayCount: $dueTodayCount, upcomingWeekCount: $upcomingWeekCount)';
+}
+
+/// Summarizes [dueDates] into overdue, due-today, and upcoming-week (1–7 days)
+/// counts relative to [now] (defaults to [DateTime.now]).
+///
+/// Null entries are ignored and dates are normalized to UTC calendar days so
+/// DST transitions never cause off-by-one errors.
+TaskScheduleSummary summarizeTaskSchedule(
+  Iterable<DateTime?> dueDates, {
+  DateTime? now,
+}) {
+  final today = _normalizeUtcDay(now ?? DateTime.now());
+  var overdueCount = 0;
+  var dueTodayCount = 0;
+  var upcomingWeekCount = 0;
+
+  for (final dueDate in dueDates) {
+    if (dueDate == null) continue;
+    final diffDays = _normalizeUtcDay(dueDate).difference(today).inDays;
+
+    if (diffDays < 0) {
+      overdueCount++;
+    } else if (diffDays == 0) {
+      dueTodayCount++;
+    } else if (diffDays <= 7) {
+      upcomingWeekCount++;
+    }
+  }
+
+  return TaskScheduleSummary(
+    overdueCount: overdueCount,
+    dueTodayCount: dueTodayCount,
+    upcomingWeekCount: upcomingWeekCount,
+  );
+}
+
+DateTime _normalizeUtcDay(DateTime d) => DateTime.utc(d.year, d.month, d.day);
