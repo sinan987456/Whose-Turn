@@ -966,4 +966,11 @@ const _englishTranslations = <String, String>{
       'Recommended Projects · By rating and skill match',
   '{count}g': '{count}d',
   'Örnek Üye': 'Sample Member',
+  'Push Bildirimleri (FCM)': 'Push Notifications (FCM)',
+  'Sıra hatırlatmaları aktif': 'Turn reminders active',
+  'Push bildirimleri kapalı': 'Push notifications off',
+  'Bugün son gün': 'Due today',
+  'Yarın': 'Tomorrow',
+  '{count} gün gecikti': '{count}d overdue',
+  '{count} gün kaldı': '{count}d left',
 };

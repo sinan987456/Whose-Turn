@@ -34,6 +34,13 @@ void main() {
     expect(localizations.text('Easy · 2 Efor'), 'Easy · 2 effort');
     expect(localizations.text('Alex: 0 efor'), 'Alex: 0 effort');
     expect(localizations.text('Koyu Mod'), 'Dark mode');
+    expect(
+      localizations.text('Push Bildirimleri (FCM)'),
+      'Push Notifications (FCM)',
+    );
+    expect(localizations.text('Bugün son gün'), 'Due today');
+    expect(localizations.text('2 gün gecikti'), '2d overdue');
+    expect(localizations.text('4 gün kaldı'), '4d left');
   });
 
   test('loads and persists the selected language', () async {
