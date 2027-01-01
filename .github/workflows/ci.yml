@@ -36,3 +36,6 @@ jobs:
 
       - name: Run unit and widget tests
         run: flutter test
+
+      - name: Run integration test
+        run: flutter test test/integration/app_flow_integration_test.dart
