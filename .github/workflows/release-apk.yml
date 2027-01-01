@@ -66,14 +66,14 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
 
-      - name: Attach signed APK to p2 GitHub Release
+      - name: Attach signed APK to p3 GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view p2 >/dev/null 2>&1; then
-            gh release upload p2 build/app/outputs/flutter-apk/app-release.apk --clobber
+          if gh release view p3 >/dev/null 2>&1; then
+            gh release upload p3 build/app/outputs/flutter-apk/app-release.apk --clobber
           else
-            gh release create p2 build/app/outputs/flutter-apk/app-release.apk \
-              --title "P2 Release APK — Whose Turn (Team 01)" \
-              --notes "Signed release APK built from latest main for COMP205 P2."
+            gh release create p3 build/app/outputs/flutter-apk/app-release.apk \
+              --title "P3 Final Release APK — Whose Turn (Team 01)" \
+              --notes "Signed final release APK built from latest main (tag p3) for COMP205 P3."
           fi
