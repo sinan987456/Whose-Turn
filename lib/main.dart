@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
@@ -27,6 +28,7 @@ import 'kvkk_privacy_sheet.dart';
 import 'models/chore_models.dart';
 import 'notifications_sheet.dart';
 import 'onboarding_page.dart';
+import 'push_notification_service.dart';
 import 'router/app_router.dart';
 import 'state/app_controller.dart';
 import 'superapp_widgets.dart';
@@ -39,8 +41,10 @@ export 'models/chore_models.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   await loadSavedAppLocale();
   await loadSavedAppThemeMode();
+  await PushNotificationService.instance.loadPreference();
   await GroupSyncService.loadSavedGeminiApiKey();
   runApp(const SiraKimdeApp());
 }
@@ -1590,6 +1594,36 @@ class _HomePageState extends State<HomePage> {
                   },
                 );
               },
+            ),
+            const Divider(height: 1),
+            ValueListenableBuilder<bool>(
+              valueListenable: PushNotificationService.instance.enabled,
+              builder: (context, pushOn, _) => SwitchListTile(
+                key: const Key('settings-push-switch'),
+                contentPadding: EdgeInsets.zero,
+                secondary: Icon(
+                  pushOn
+                      ? Icons.notifications_active_outlined
+                      : Icons.notifications_off_outlined,
+                ),
+                title: Text(context.tr('Push Bildirimleri (FCM)')),
+                subtitle: Text(
+                  context.tr(
+                    pushOn
+                        ? 'Sıra hatırlatmaları aktif'
+                        : 'Push bildirimleri kapalı',
+                  ),
+                ),
+                value: pushOn,
+                onChanged: (value) {
+                  unawaited(
+                    PushNotificationService.instance.setEnabled(
+                      value,
+                      uid: _user?.uid,
+                    ),
+                  );
+                },
+              ),
             ),
             const Divider(height: 1),
             ListTile(
